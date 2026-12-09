@@ -1,0 +1,10 @@
+{
+  "best_params": {
+    "max_depth": null,
+    "min_samples_leaf": 2,
+    "min_samples_split": 5,
+    "n_estimators": 200
+  },
+  "best_cv_roc_auc": 0.8928,
+  "test_roc_auc": 0.9091
+}

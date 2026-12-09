@@ -1,0 +1,5 @@
+,CV ROC-AUC mean,CV ROC-AUC std
+Logistic Regression,0.8901,0.0469
+Decision Tree,0.7466,0.0572
+Random Forest,0.9039,0.0448
+Neural Network,0.8727,0.0535
