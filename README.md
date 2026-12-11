@@ -11,6 +11,8 @@ A Random Forest trained on the UCI Heart Disease dataset is served through a **F
 ready for free deployment on **Render**.
 
 > **Live demo:** _coming soon (Render)_
+>
+> [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/mann5/heart-disease-prediction)
 
 ![CardioRisk web app](docs/screenshots/app-desktop.png)
 
@@ -193,12 +195,13 @@ heart-disease-prediction/
 
 ## Deploying to Render (free)
 
-1. Push this repository to GitHub.
-2. In Render, choose **New → Blueprint** and select the repo. `render.yaml` creates a free Docker web
-   service with `/health` as the health check.
-3. Wait for the build, then open the `onrender.com` URL.
+1. Click **Deploy to Render** above (or in Render choose **New → Blueprint** and pick this repo) and sign in with GitHub.
+2. Render reads `render.yaml` and creates a free Docker web service (`cardiorisk-api`, Singapore region,
+   health check on `/health`). Click **Deploy Blueprint**. No credit card or environment variables are needed.
+3. The first build takes a few minutes. Then open the `onrender.com` URL.
+4. After that, every push to `main` redeploys automatically once the GitHub Actions tests pass.
 
-Free Render services sleep when idle, so the first request after a quiet period can take up to a minute.
+Free Render services sleep after 15 minutes without traffic, so the first request after a quiet period can take up to a minute.
 
 ## Tech stack
 
