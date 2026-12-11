@@ -28,7 +28,7 @@ def test_predict_valid_patient(client, patient):
     r = client.post("/predict", json=patient)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"prediction", "label", "probability", "risk_category", "disclaimer"}
+    assert set(body) == {"prediction", "label", "probability", "risk_category", "explanation", "disclaimer"}
     assert 0.0 <= body["probability"] <= 1.0
     assert body["risk_category"] == "Low"
 
@@ -136,3 +136,22 @@ def test_rate_limit_returns_429(client, patient):
         assert client.get("/health").status_code == 200  # other endpoints are not limited
     finally:
         client.app.state.rate_limiter = original
+
+
+def test_predict_includes_explanation(client, patient):
+    ex = client.post("/predict", json=patient).json()["explanation"]
+    assert 0.0 < ex["base_value"] < 1.0
+    assert len(ex["top_factors"]) == 5
+    for f in ex["top_factors"]:
+        assert f["feature"] in FEATURES
+        assert f["value"] == patient[f["feature"]]
+        assert f["direction"] == ("raises risk" if f["contribution"] > 0 else "lowers risk")
+    sizes = [abs(f["contribution"]) for f in ex["top_factors"]]
+    assert sizes == sorted(sizes, reverse=True)
+
+
+def test_model_info_reports_calibration(client):
+    cal = client.get("/model-info").json()["calibration"]
+    assert set(cal["methods_compared"]) == {"none", "sigmoid", "isotonic"}
+    assert "training patients only" in cal["data"]
+    assert sum(b["patients"] for b in cal["reliability_test"]) == 61

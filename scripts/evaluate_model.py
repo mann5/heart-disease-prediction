@@ -14,9 +14,11 @@ from datetime import date
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.base import clone
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import (accuracy_score, brier_score_loss, confusion_matrix, f1_score,
                              precision_score, recall_score, roc_auc_score)
 from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
@@ -39,6 +41,31 @@ def scores(y_true, proba, threshold):
         "recall": round(recall_score(y_true, y_pred), 4),
         "f1": round(f1_score(y_true, y_pred), 4),
     }
+
+
+def reliability(y_true, proba, bins=5):
+    """Mean predicted vs observed disease rate in equal-width probability bins, plus ECE."""
+    y_true, proba = np.asarray(y_true), np.asarray(proba)
+    idx = np.minimum((proba * bins).astype(int), bins - 1)
+    table, ece = [], 0.0
+    for b in range(bins):
+        mask = idx == b
+        if not mask.any():
+            continue
+        pred, obs = float(proba[mask].mean()), float(y_true[mask].mean())
+        ece += abs(pred - obs) * mask.mean()
+        table.append({"bin": f"{b / bins:.1f}-{(b + 1) / bins:.1f}", "patients": int(mask.sum()),
+                      "mean_predicted": round(pred, 3), "observed_rate": round(obs, 3)})
+    return table, round(float(ece), 4)
+
+
+def calibrated_oof(model, X, y, cv, method, disease_col):
+    """Out-of-fold probabilities from a calibrated copy of the model (calibrator fit inside each fold)."""
+    out = np.zeros(len(y))
+    for tr, te in cv.split(X, y):
+        cal = CalibratedClassifierCV(clone(model), method=method, cv=cv).fit(X.iloc[tr], y.iloc[tr])
+        out[te] = cal.predict_proba(X.iloc[te])[:, disease_col]
+    return out
 
 
 def main():
@@ -65,6 +92,17 @@ def main():
     # 242 training patients only.
     oof_train = cross_val_predict(clone(model), X_train, y_train, cv=cv, method="predict_proba")[:, disease_col]
     y_train_d = (y_train == DISEASE_CLASS).astype(int)
+
+    # Calibration: are the probabilities trustworthy as probabilities? Compared on 5-fold CV of
+    # the training split only, so the choice of calibration method never sees test labels.
+    calib = {}
+    for name, p in [("none", oof_train)] + [
+            (m, calibrated_oof(model, X_train, y_train, cv, m, disease_col)) for m in ("sigmoid", "isotonic")]:
+        _, ece = reliability(y_train_d, p)
+        calib[name] = {"brier_score": round(brier_score_loss(y_train_d, p), 4), "ece": ece,
+                       "roc_auc": round(roc_auc_score(y_train_d, p), 4)}
+    train_table, _ = reliability(y_train_d, oof_train)
+    test_table, test_ece = reliability(y_true, proba)
 
     importance = sorted(zip(features, model.feature_importances_), key=lambda t: -t[1])
     orig_pred = model.predict(X_test)
@@ -94,6 +132,15 @@ def main():
         "threshold_selection": {
             "data": "5-fold CV on the 242 training patients only (no test labels)",
             "sweep": {f"{t:.2f}": scores(y_train_d, oof_train, t) for t in (0.3, 0.35, 0.4, 0.45, 0.5)},
+        },
+        "calibration": {
+            "data": "5-fold CV on the 242 training patients only (no test labels)",
+            "bins": 5,
+            "methods_compared": calib,
+            "served_model": "uncalibrated Random Forest",
+            "reliability_train_cv": train_table,
+            "reliability_test": test_table,
+            "test_ece": test_ece,
         },
         "original_report_metrics": {
             "positive_class": "target == 1, threshold 0.5",

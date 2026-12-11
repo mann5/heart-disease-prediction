@@ -35,11 +35,26 @@ class PatientData(BaseModel):
     thal: int = Field(..., ge=0, le=3, description="Thalassemia type (0-3)")
 
 
+class Factor(BaseModel):
+    feature: str
+    label: str
+    value: int | float
+    contribution: float = Field(..., description="Change in disease probability credited to this feature")
+    direction: Literal["raises risk", "lowers risk"]
+
+
+class Explanation(BaseModel):
+    method: str
+    base_value: float = Field(..., description="Average disease probability before looking at this patient")
+    top_factors: list[Factor]
+
+
 class PredictionResponse(BaseModel):
     prediction: Literal[0, 1] = Field(..., description="1 = heart disease likely, 0 = unlikely")
     label: str
     probability: float = Field(..., ge=0, le=1, description="Predicted probability of heart disease")
     risk_category: Literal["Low", "Medium", "High"]
+    explanation: Explanation
     disclaimer: str
 
 
@@ -60,6 +75,7 @@ class ModelInfoResponse(BaseModel):
     decision_threshold: float
     metrics: dict
     cross_validation: dict
+    calibration: dict
     top_features: list[dict]
     training_data: dict
     sklearn_version: str

@@ -24,6 +24,7 @@ production-style API with a web interface, automated tests, a Docker image and a
 |---|---|
 | `app/main.py` | FastAPI app: routes, security headers, error handling, static frontend |
 | `app/schemas.py` | Pydantic request and response models (validation + OpenAPI docs) |
+| `app/explain.py` | Per-prediction feature contributions (decision-path method) |
 | `app/rate_limit.py` | In-memory per-client rate limiter for `POST /predict` |
 | `app/model.py` | Loads the model once, predicts, maps probability to risk band and label |
 | `app/static/` | Frontend: `index.html`, `style.css`, `script.js` (no framework, no build step) |
@@ -77,6 +78,8 @@ The served model is the saved file, unchanged. The script reloads it and writes 
 
 - hold-out test metrics at the API's decision threshold, plus the Brier score and confusion matrix;
 - 5-fold cross-validated, out-of-fold predictions for all 303 patients, with a threshold sweep;
+- a calibration check: Brier score and expected calibration error for no calibration, Platt scaling and
+  isotonic regression, compared on 5-fold CV of the training split only, plus reliability tables;
 - training accuracy (an overfitting check), top features, and the dataset's SHA-256 hash.
 
 | Metric (disease = positive) | Test (61) | 5-fold CV (303) |
@@ -100,7 +103,8 @@ The served model is the saved file, unchanged. The script reloads it and writes 
 
 Recall is too low for real screening: 8 of 28 disease cases (about 2 in 7) are missed on the test set and
 about 1 in 6 in cross-validation. The data is small, old and from one site, the model overfits
-(100% training accuracy), probabilities are not calibrated, and the patients are 68% male. Details are in
+(100% training accuracy), calibration is only roughly checked (CV expected calibration error 0.038; the
+test set is too small to confirm it), and the patients are 68% male. Details are in
 [MODEL_CARD.md](MODEL_CARD.md).
 
 ## 4. System architecture
@@ -148,6 +152,15 @@ Request: the 13 fields above as JSON numbers. Response `200`:
   "label": "Heart disease likely",
   "probability": 0.4470,
   "risk_category": "Medium",
+  "explanation": {
+    "method": "Random Forest decision-path contributions (Saabas method)",
+    "base_value": 0.4498,
+    "top_factors": [
+      {"feature": "cp", "label": "Chest pain type", "value": 0, "contribution": 0.1395, "direction": "raises risk"},
+      {"feature": "thal", "label": "Thalassemia (thal)", "value": 2, "contribution": -0.124, "direction": "lowers risk"},
+      "... three more"
+    ]
+  },
   "disclaimer": "Educational project only. ..."
 }
 ```
@@ -162,7 +175,7 @@ top features and training data summary, all read from `models/model_metadata.jso
 
 ### `GET /health`
 
-`{"status": "ok", "model_loaded": true, "api_version": "1.0.0"}`. Used by the Docker `HEALTHCHECK` and by
+`{"status": "ok", "model_loaded": true, "api_version": "1.1.0"}`. Used by the Docker `HEALTHCHECK` and by
 Render's health check.
 
 ### `GET /`
@@ -174,16 +187,19 @@ The web interface.
 - A single page with sections for the assessment form, the result card, "How it works" and "Model transparency".
 - Three example patients (real dataset rows) for quick demos; the browser checks ranges before sending.
 - The result shows the band, the probability, a meter, the label and a short plain-language interpretation.
+- "Why this result" draws the five biggest contributions as diverging bars (red raises risk, green lowers it),
+  in percentage points from the 45% starting point.
 - Model statistics are loaded live from `/model-info`, so the UI can never show stale numbers.
 - The page is responsive and accessible: semantic HTML, a skip link, `aria-live` results and keyboard focus styles.
   DOM updates use `textContent`, never `innerHTML`, which is compatible with the strict CSP.
 
 ## 7. Testing
 
-`pytest` runs 40 tests in about 5 seconds:
+`pytest` runs 44 tests in about 20 seconds:
 
 | Area | What is checked |
 |---|---|
+| Explanations | Contributions plus base value equal `predict_proba` exactly; many blocked vessels push risk up and none pull it down; `/predict` returns five ranked factors |
 | Model | Risk-band boundaries, feature order, label direction (clinical sanity check), the known example patient, reproduction of the recorded ROC-AUC |
 | Validation | Missing, unknown, out-of-range and wrong-type fields; strict typing; NaN/Infinity return 422, not 500 |
 | API | Rate limit returns 429 with `Retry-After` and leaves other endpoints alone; `/health`, `/model-info`, `/predict` shape and determinism, all 303 dataset rows accepted, a real patient in each band, label consistent with threshold |
@@ -222,9 +238,10 @@ a determined client can spoof; it stops casual abuse, not a targeted attack. Als
 
 ## 10. Future improvements
 
-1. Retrain with calibration (`CalibratedClassifierCV`) and a shallower forest to reduce overfitting.
+1. A shallower forest to reduce overfitting. Calibration was checked: Platt scaling gave no meaningful gain
+   (see MODEL_CARD.md, "Calibration"), so recheck it after any retrain.
 2. Validate on the other UCI sites (Hungary, Switzerland, VA Long Beach) for external validity.
-3. Per-prediction explanations (SHAP values) shown in the UI.
+3. Compare the path-based explanations with exact TreeSHAP values (the `shap` package) on the dataset.
 4. A shared rate-limit store (for example Redis) if the app ever runs on several instances, plus request logging without personal data.
 5. Retrain under the latest scikit-learn and save to a portable format (skops or ONNX) instead of pickle.
 6. Map the Kaggle codes back to clinical labels after checking them against the UCI source.

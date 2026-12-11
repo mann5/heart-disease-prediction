@@ -91,6 +91,7 @@ def model_info(request: Request):
         "decision_threshold": DECISION_THRESHOLD,
         "metrics": meta.get("metrics", {}),
         "cross_validation": meta.get("cross_validation", {}),
+        "calibration": meta.get("calibration", {}),
         "top_features": meta.get("top_features", []),
         "training_data": meta.get("training_data", {}),
         "sklearn_version": sklearn.__version__,

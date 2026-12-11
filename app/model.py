@@ -6,6 +6,8 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
+from app.explain import explain
+
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = Path(os.getenv("MODEL_PATH", ROOT / "models" / "random_forest.joblib"))
 METADATA_PATH = Path(os.getenv("METADATA_PATH", ROOT / "models" / "model_metadata.json"))
@@ -15,6 +17,16 @@ FEATURES = [
     "age", "sex", "cp", "trestbps", "chol", "fbs", "restecg",
     "thalach", "exang", "oldpeak", "slope", "ca", "thal",
 ]
+
+# Plain-English names for the explanation shown to users.
+FEATURE_LABELS = {
+    "age": "Age", "sex": "Sex", "cp": "Chest pain type", "trestbps": "Resting blood pressure",
+    "chol": "Cholesterol", "fbs": "Fasting blood sugar > 120", "restecg": "Resting ECG",
+    "thalach": "Max heart rate", "exang": "Exercise-induced angina",
+    "oldpeak": "ST depression (oldpeak)", "slope": "ST slope", "ca": "Major vessels (ca)",
+    "thal": "Thalassemia (thal)",
+}
+TOP_FACTORS = 5
 
 # Risk bands from the project report: Low < 40%, Medium 40-70%, High >= 70%.
 RISK_BANDS = {"Low": (0.0, 0.40), "Medium": (0.40, 0.70), "High": (0.70, 1.0)}
@@ -60,4 +72,24 @@ class CardioRiskModel:
             "label": "Heart disease likely" if prediction else "Heart disease unlikely",
             "probability": round(probability, 4),
             "risk_category": risk_category(probability),
+            "explanation": self.explain(row, patient, disease_col),
+        }
+
+    def explain(self, row: pd.DataFrame, patient: dict, disease_col: int) -> dict:
+        """Base rate plus the features that moved this prediction the most."""
+        result = explain(self.model, row, FEATURES, disease_col)
+        ranked = sorted(result["contributions"].items(), key=lambda kv: -abs(kv[1]))
+        return {
+            "method": "Random Forest decision-path contributions (Saabas method)",
+            "base_value": round(result["base_value"], 4),
+            "top_factors": [
+                {
+                    "feature": name,
+                    "label": FEATURE_LABELS[name],
+                    "value": patient[name],
+                    "contribution": round(float(c), 4),
+                    "direction": "raises risk" if c > 0 else "lowers risk",
+                }
+                for name, c in ranked[:TOP_FACTORS]
+            ],
         }

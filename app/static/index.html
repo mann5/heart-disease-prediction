@@ -116,6 +116,12 @@
           <div class="meter-labels"><span>Low &lt; 40%</span><span>Medium 40–70%</span><span>High ≥ 70%</span></div>
           <p id="label" class="label"></p>
           <p id="advice" class="advice"></p>
+          <div class="why">
+            <h3>Why this result</h3>
+            <p class="sub" id="why-base"></p>
+            <ul class="factors" id="factors"></ul>
+            <p class="sub">Each bar is how much that value moved the model's estimate, in percentage points. It explains the model, not the cause of disease.</p>
+          </div>
           <p class="disclaimer" id="disclaimer"></p>
         </div>
       </aside>
@@ -126,7 +132,7 @@
       <ol class="steps">
         <li><b>Validate</b><span>FastAPI and Pydantic check every field for type and clinical range before the model sees it.</span></li>
         <li><b>Predict</b><span>A 100-tree Random Forest, loaded once at startup, estimates the probability of heart disease.</span></li>
-        <li><b>Explain</b><span>The probability is mapped to a Low, Medium or High band. At 40% or above the result reads “heart disease likely”.</span></li>
+        <li><b>Explain</b><span>The probability is mapped to a Low, Medium or High band (40% or above reads “heart disease likely”), and the five values that moved it most are shown.</span></li>
       </ol>
     </section>
 
@@ -143,7 +149,7 @@
           <ul class="limits">
             <li>Trained on only 303 patients from one clinic (Cleveland, 1988).</li>
             <li>It still misses disease: 8 of 28 cases (about 2 in 7, recall 71%) on the hold-out test set, and about 1 in 6 (recall 84%) in cross-validation.</li>
-            <li>Probabilities are not calibrated; treat them as a ranking score.</li>
+            <li>Probabilities are roughly calibrated in cross-validation (off by about 4 points on average), but the 61-patient test set is too small to confirm this, so read them as estimates.</li>
             <li>Not validated for clinical use. It must never replace a doctor.</li>
           </ul>
           <p class="sub"><a href="https://github.com/mann5/heart-disease-prediction/blob/main/MODEL_CARD.md">Read the full model card →</a></p>

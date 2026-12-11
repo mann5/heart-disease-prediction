@@ -89,3 +89,18 @@ code { background: #eef2f6; padding: 1px 5px; border-radius: 5px; font-size: .85
   .grid, .model-grid, .steps { grid-template-columns: 1fr; }
   .result { position: static; } .hero h1 { font-size: 1.8rem; } .nav-links a:not(:last-child) { display: none; }
 }
+
+.why { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.why h3 { margin: 0 0 4px; font-size: 1rem; }
+.factors { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.factor { display: grid; grid-template-columns: minmax(0, 1fr) 120px 56px; align-items: center; gap: 8px; font-size: .88rem; }
+.factor .name small { color: var(--muted); margin-left: 4px; }
+.track { position: relative; height: 10px; background: var(--bg); border-radius: 5px; }
+.track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.bar { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+.bar.up { left: 50%; background: var(--high); }
+.bar.down { right: 50%; background: var(--low); }
+.factor .pts { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.factor .pts.up { color: var(--high); } .factor .pts.down { color: var(--low); }
+.factor.other { color: var(--muted); }
+.factor.other .bar { background: #9aa8b8; } .factor.other .pts { color: var(--muted); }
