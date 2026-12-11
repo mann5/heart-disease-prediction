@@ -4,7 +4,8 @@ from pathlib import Path
 
 import sklearn
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
@@ -32,6 +33,32 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# Strict CSP for our own pages; Swagger/ReDoc load their assets from a CDN, so they are exempt.
+CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'"
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        response.headers["Content-Security-Policy"] = CSP
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    # Return only where and why validation failed. Echoing the raw input back is
+    # unnecessary and crashes on values JSON can't encode (e.g. NaN).
+    errors = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.get("/", include_in_schema=False)
@@ -61,6 +88,7 @@ def model_info(request: Request):
         "risk_bands": {name: f"{lo:.0%} - {hi:.0%}" for name, (lo, hi) in RISK_BANDS.items()},
         "decision_threshold": DECISION_THRESHOLD,
         "metrics": meta.get("metrics", {}),
+        "cross_validation": meta.get("cross_validation", {}),
         "top_features": meta.get("top_features", []),
         "training_data": meta.get("training_data", {}),
         "sklearn_version": sklearn.__version__,

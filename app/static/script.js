@@ -10,6 +10,18 @@ const PRESETS = {
   high:   { age: 60, sex: 1, cp: 0, trestbps: 130, chol: 206, fbs: 0, restecg: 0, thalach: 132, exang: 1, oldpeak: 2.4, slope: 1, ca: 2, thal: 3 },
 };
 const FLOAT_FIELDS = new Set(["oldpeak"]);
+const ADVICE = {
+  Low: "The model sees few warning signs in these values. A low score does not rule out heart disease.",
+  Medium: "Borderline result. Patients in this band should be reviewed by a clinician rather than reassured.",
+  High: "Several strong warning signs. In a real setting this would call for prompt clinical evaluation.",
+};
+
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
 
 function fillForm(values) {
   for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
@@ -17,8 +29,8 @@ function fillForm(values) {
 
 function readForm() {
   const data = {};
-  for (const el of form.querySelectorAll("input, select")) {
-    data[el.name] = FLOAT_FIELDS.has(el.name) ? parseFloat(el.value) : parseInt(el.value, 10);
+  for (const field of form.querySelectorAll("input, select")) {
+    data[field.name] = FLOAT_FIELDS.has(field.name) ? parseFloat(field.value) : parseInt(field.value, 10);
   }
   return data;
 }
@@ -37,7 +49,15 @@ function showResult(r) {
   document.getElementById("prob").textContent = `${(r.probability * 100).toFixed(1)}%`;
   document.getElementById("needle").style.left = `${r.probability * 100}%`;
   document.getElementById("label").textContent = r.label;
+  document.getElementById("advice").textContent = ADVICE[r.risk_category];
   document.getElementById("disclaimer").textContent = r.disclaimer;
+  if (window.innerWidth < 860) document.getElementById("result").scrollIntoView({ behavior: "smooth" });
+}
+
+function resetResult() {
+  document.getElementById("result-empty").hidden = false;
+  document.getElementById("result-body").hidden = true;
+  showError("");
 }
 
 // Turn FastAPI/Pydantic 422 errors into readable lines.
@@ -45,7 +65,7 @@ function formatApiError(body) {
   if (Array.isArray(body.detail)) {
     return body.detail.map((d) => `${d.loc[d.loc.length - 1]}: ${d.msg}`).join("\n");
   }
-  return body.detail || "Something went wrong.";
+  return body.detail || "Something went wrong. Please try again.";
 }
 
 form.addEventListener("submit", async (event) => {
@@ -56,7 +76,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   submitBtn.disabled = true;
-  submitBtn.textContent = "Estimating…";
+  submitBtn.textContent = "Assessing…";
   try {
     const res = await fetch("/predict", {
       method: "POST",
@@ -67,34 +87,57 @@ form.addEventListener("submit", async (event) => {
     if (!res.ok) throw new Error(formatApiError(body));
     showResult(body);
   } catch (err) {
-    showError(err.message);
+    showError(err.message === "Failed to fetch" ? "Could not reach the server. Please try again." : err.message);
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = "Estimate risk";
+    submitBtn.textContent = "Assess risk";
   }
 });
 
+form.addEventListener("reset", () => setTimeout(resetResult));
 document.querySelectorAll("[data-preset]").forEach((btn) =>
   btn.addEventListener("click", () => fillForm(PRESETS[btn.dataset.preset]))
 );
 
-async function loadStats() {
+const pct = (x) => `${(x * 100).toFixed(1)}%`;
+
+async function loadModelInfo() {
   try {
     const info = await (await fetch("/model-info")).json();
     const m = info.metrics;
-    const stats = [
-      [m.roc_auc?.toFixed(3), "Test ROC-AUC"],
-      [`${m.cv_roc_auc_mean?.toFixed(3)} ± ${m.cv_roc_auc_std?.toFixed(3)}`, "5-fold CV ROC-AUC"],
-      [`${(m.accuracy * 100).toFixed(1)}%`, "Test accuracy"],
-      [info.training_data.rows, "Training patients"],
+    const cv = info.cross_validation;
+    const stats = document.getElementById("stats");
+    stats.replaceChildren(
+      ...[
+        [m.roc_auc.toFixed(3), "Test ROC-AUC"],
+        [`${m.cv_roc_auc_mean.toFixed(3)} ± ${m.cv_roc_auc_std.toFixed(3)}`, "5-fold CV ROC-AUC"],
+        [pct(cv.at_threshold.recall), "CV recall (sensitivity)"],
+        [String(info.training_data.rows), "Patients in dataset"],
+      ].map(([value, label]) => {
+        const box = el("div", undefined, "stat");
+        box.append(el("b", value), el("span", label));
+        return box;
+      })
+    );
+    const rows = [
+      ["ROC-AUC (test)", m.roc_auc.toFixed(3)],
+      ["ROC-AUC (5-fold CV)", `${m.cv_roc_auc_mean.toFixed(3)} ± ${m.cv_roc_auc_std.toFixed(3)}`],
+      ["Recall (test / CV)", `${pct(m.recall)} / ${pct(cv.at_threshold.recall)}`],
+      ["Precision (test / CV)", `${pct(m.precision)} / ${pct(cv.at_threshold.precision)}`],
+      ["Accuracy (test / CV)", `${pct(m.accuracy)} / ${pct(cv.at_threshold.accuracy)}`],
+      ["Decision threshold", pct(info.decision_threshold)],
     ];
-    document.getElementById("stats").innerHTML = stats
-      .map(([v, k]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`)
-      .join("");
+    document.querySelector("#metrics tbody").replaceChildren(
+      ...rows.map(([k, v]) => {
+        const tr = el("tr");
+        tr.append(el("td", k), el("td", v));
+        return tr;
+      })
+    );
   } catch {
     /* stats are optional; the form still works */
   }
 }
 
 fillForm(PRESETS.low);
-loadStats();
+loadModelInfo();

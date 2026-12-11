@@ -17,18 +17,19 @@ class PatientData(BaseModel):
     `thal` starts at 0 in the Kaggle copy) plus a safety margin for the numeric fields.
     """
 
-    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [EXAMPLE_PATIENT]})
+    # strict: no silent type coercion (e.g. "57" or true are rejected), extra: no unknown fields.
+    model_config = ConfigDict(strict=True, extra="forbid", json_schema_extra={"examples": [EXAMPLE_PATIENT]})
 
     age: int = Field(..., ge=18, le=100, description="Age in years")
-    sex: Literal[0, 1] = Field(..., description="1 = male, 0 = female")
+    sex: int = Field(..., ge=0, le=1, description="1 = male, 0 = female")
     cp: int = Field(..., ge=0, le=3, description="Chest pain type (0-3)")
     trestbps: int = Field(..., ge=80, le=220, description="Resting blood pressure (mm Hg)")
     chol: int = Field(..., ge=100, le=600, description="Serum cholesterol (mg/dl)")
-    fbs: Literal[0, 1] = Field(..., description="Fasting blood sugar > 120 mg/dl (1 = true)")
+    fbs: int = Field(..., ge=0, le=1, description="Fasting blood sugar > 120 mg/dl (1 = true)")
     restecg: int = Field(..., ge=0, le=2, description="Resting ECG result (0-2)")
     thalach: int = Field(..., ge=60, le=220, description="Maximum heart rate achieved")
-    exang: Literal[0, 1] = Field(..., description="Exercise-induced angina (1 = yes)")
-    oldpeak: float = Field(..., ge=0.0, le=10.0, description="ST depression induced by exercise")
+    exang: int = Field(..., ge=0, le=1, description="Exercise-induced angina (1 = yes)")
+    oldpeak: float = Field(..., ge=0.0, le=10.0, allow_inf_nan=False, description="ST depression induced by exercise")
     slope: int = Field(..., ge=0, le=2, description="Slope of the peak exercise ST segment (0-2)")
     ca: int = Field(..., ge=0, le=4, description="Number of major vessels coloured by fluoroscopy (0-4)")
     thal: int = Field(..., ge=0, le=3, description="Thalassemia type (0-3)")
@@ -58,6 +59,7 @@ class ModelInfoResponse(BaseModel):
     risk_bands: dict[str, str]
     decision_threshold: float
     metrics: dict
+    cross_validation: dict
     top_features: list[dict]
     training_data: dict
     sklearn_version: str

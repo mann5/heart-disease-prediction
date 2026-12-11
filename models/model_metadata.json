@@ -2,29 +2,74 @@
   "model_name": "Random Forest",
   "evaluated_on": "2026-12-11",
   "sklearn_version": "1.9.1",
+  "decision_threshold": 0.4,
   "metrics": {
     "test_set_size": 61,
     "positive_class": "heart disease (target == 0)",
-    "accuracy": 0.8361,
-    "precision": 0.95,
-    "recall": 0.6786,
-    "f1": 0.7917,
+    "accuracy": 0.7869,
+    "precision": 0.8,
+    "recall": 0.7143,
+    "f1": 0.7547,
     "roc_auc": 0.9129,
+    "brier_score": 0.1292,
     "confusion_matrix": [
       [
-        32,
-        1
+        28,
+        5
       ],
       [
-        9,
-        19
+        8,
+        20
       ]
     ],
     "cv_roc_auc_mean": 0.9039,
-    "cv_roc_auc_std": 0.0448
+    "cv_roc_auc_std": 0.0448,
+    "train_accuracy": 1.0
+  },
+  "cross_validation": {
+    "folds": 5,
+    "out_of_fold_roc_auc": 0.9006,
+    "at_threshold": {
+      "accuracy": 0.8317,
+      "precision": 0.8,
+      "recall": 0.8406,
+      "f1": 0.8198
+    },
+    "threshold_sweep": {
+      "0.30": {
+        "accuracy": 0.7657,
+        "precision": 0.6851,
+        "recall": 0.8986,
+        "f1": 0.7774
+      },
+      "0.35": {
+        "accuracy": 0.8053,
+        "precision": 0.7423,
+        "recall": 0.8768,
+        "f1": 0.804
+      },
+      "0.40": {
+        "accuracy": 0.8317,
+        "precision": 0.8,
+        "recall": 0.8406,
+        "f1": 0.8198
+      },
+      "0.45": {
+        "accuracy": 0.8185,
+        "precision": 0.8168,
+        "recall": 0.7754,
+        "f1": 0.7955
+      },
+      "0.50": {
+        "accuracy": 0.8086,
+        "precision": 0.8226,
+        "recall": 0.7391,
+        "f1": 0.7786
+      }
+    }
   },
   "original_report_metrics": {
-    "positive_class": "target == 1",
+    "positive_class": "target == 1, threshold 0.5",
     "precision": 0.7805,
     "recall": 0.9697,
     "f1": 0.8649
@@ -54,7 +99,7 @@
   "training_data": {
     "source": "UCI Heart Disease dataset (Kaggle copy)",
     "rows": 303,
-    "positive_rate": 0.5446,
+    "positive_rate": 0.4554,
     "sha256": "7c3014365675306819510a49ff289efbec1d1a6a666a2dc7652f1547b383d859"
   }
 }

@@ -1,4 +1,6 @@
 """Integration tests for the HTTP endpoints."""
+import json
+
 import pytest
 
 from app.model import FEATURES
@@ -39,7 +41,7 @@ def test_prediction_is_deterministic(client, patient):
 
 @pytest.mark.parametrize("row, expected", [(7, "Low"), (51, "Medium"), (174, "High")])
 def test_real_patients_land_in_each_risk_band(client, heart_df, row, expected):
-    patient = heart_df.loc[row, FEATURES].to_dict()
+    patient = heart_df[FEATURES].to_dict(orient="records")[row]
     body = client.post("/predict", json=patient).json()
     assert body["risk_category"] == expected
 
@@ -88,3 +90,33 @@ def test_openapi_docs_available(client):
     r = client.get("/openapi.json")
     assert r.status_code == 200
     assert {"/predict", "/model-info", "/health"} <= set(r.json()["paths"])
+
+
+@pytest.mark.parametrize("field, value", [("sex", True), ("age", "57"), ("oldpeak", "1.2")])
+def test_strict_types_no_silent_coercion(client, patient, field, value):
+    patient[field] = value
+    assert client.post("/predict", json=patient).status_code == 422
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity"])
+def test_non_finite_numbers_return_422_not_500(client, patient, bad):
+    body = json.dumps(patient).replace('"oldpeak": 0.0', f'"oldpeak": {bad}')
+    r = client.post("/predict", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert "input" not in r.json()["detail"][0]
+
+
+def test_prediction_matches_decision_threshold(client, heart_df):
+    threshold = client.get("/model-info").json()["decision_threshold"]
+    for row in heart_df[FEATURES].head(40).to_dict(orient="records"):
+        body = client.post("/predict", json=row).json()
+        assert body["prediction"] == int(body["probability"] >= threshold)
+
+
+def test_security_headers(client):
+    r = client.get("/")
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert "script-src 'self'" in r.headers["Content-Security-Policy"]
+    # Swagger UI needs its CDN assets, so /docs must not get the strict CSP.
+    assert "Content-Security-Policy" not in client.get("/docs").headers
