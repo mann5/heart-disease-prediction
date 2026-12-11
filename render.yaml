@@ -1,9 +1,11 @@
 # Render Blueprint: one free Docker web service.
+# Docs: https://render.com/docs/blueprint-spec
 services:
   - type: web
     name: cardiorisk-api
     runtime: docker
-    plan: free
+    plan: free                    # 0.1 CPU, 512 MB, sleeps after 15 min idle
+    region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeployTrigger: checksPass # redeploy on push to main once GitHub Actions passes
