@@ -1,0 +1,60 @@
+{
+  "model_name": "Random Forest",
+  "evaluated_on": "2026-12-11",
+  "sklearn_version": "1.9.1",
+  "metrics": {
+    "test_set_size": 61,
+    "positive_class": "heart disease (target == 0)",
+    "accuracy": 0.8361,
+    "precision": 0.95,
+    "recall": 0.6786,
+    "f1": 0.7917,
+    "roc_auc": 0.9129,
+    "confusion_matrix": [
+      [
+        32,
+        1
+      ],
+      [
+        9,
+        19
+      ]
+    ],
+    "cv_roc_auc_mean": 0.9039,
+    "cv_roc_auc_std": 0.0448
+  },
+  "original_report_metrics": {
+    "positive_class": "target == 1",
+    "precision": 0.7805,
+    "recall": 0.9697,
+    "f1": 0.8649
+  },
+  "top_features": [
+    {
+      "feature": "cp",
+      "importance": 0.1582
+    },
+    {
+      "feature": "thalach",
+      "importance": 0.1188
+    },
+    {
+      "feature": "oldpeak",
+      "importance": 0.1131
+    },
+    {
+      "feature": "thal",
+      "importance": 0.1074
+    },
+    {
+      "feature": "chol",
+      "importance": 0.088
+    }
+  ],
+  "training_data": {
+    "source": "UCI Heart Disease dataset (Kaggle copy)",
+    "rows": 303,
+    "positive_rate": 0.5446,
+    "sha256": "7c3014365675306819510a49ff289efbec1d1a6a666a2dc7652f1547b383d859"
+  }
+}
