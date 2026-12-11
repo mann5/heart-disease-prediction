@@ -1,7 +1,10 @@
-pandas>=1.5
-numpy>=1.23
-scikit-learn>=1.2
-matplotlib>=3.6
-seaborn>=0.12
-joblib>=1.2
-jupyter
+# Runtime dependencies for the CardioRisk API (used by the Dockerfile).
+# scikit-learn is pinned to the exact version the saved model was trained with:
+# models/random_forest.joblib does NOT load on scikit-learn 1.10.
+scikit-learn==1.9.1
+numpy==2.5.5
+pandas==3.1.2
+joblib==1.6.0
+fastapi==0.167.0
+pydantic==2.14.4
+uvicorn[standard]==0.56.0

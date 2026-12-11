@@ -1,5 +1,8 @@
 """Prediction function for new patients, using the saved Random Forest model.
 
+Note: this original script reports P(target=1). In heart.csv target=1 is the healthy
+group, so the deployed API (app/model.py) reports P(target=0) instead. See MODEL_CARD.md.
+
 Usage (after running src/train.py):
     python src/predict.py
 """

@@ -1,0 +1,8 @@
+# Everything for local development: the API, tests, and the original ML pipeline.
+-r requirements.txt
+pytest==9.2.0
+httpx2==2.18.1
+# Original training / EDA tools (src/train.py, src/eda.py, the notebook)
+matplotlib==3.11.2
+seaborn==0.13.2
+jupyter==1.1.1

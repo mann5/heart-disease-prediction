@@ -31,8 +31,8 @@ FEATURE_DESCRIPTIONS = {
     "exang": "Exercise induced angina",
     "oldpeak": "ST depression induced by exercise",
     "slope": "Slope of peak exercise ST segment",
-    "ca": "Number of major vessels (0-3)",
-    "thal": "Thalassemia type (1-3)",
+    "ca": "Number of major vessels (0-4 in this Kaggle copy)",
+    "thal": "Thalassemia type (0-3 in this Kaggle copy)",
 }
 
 for _d in (MODELS_DIR, FIGURES_DIR):

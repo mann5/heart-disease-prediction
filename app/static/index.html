@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CardioRisk · Heart Disease Risk Estimator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❤</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Machine learning demo</p>
+      <h1>CardioRisk</h1>
+      <p class="lead">Estimate heart disease risk from 13 clinical measurements using a Random Forest
+        trained on the UCI Heart Disease dataset.</p>
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </div>
+  </header>
+
+  <main class="wrap grid">
+    <form id="patient-form" class="card" novalidate>
+      <div class="card-head">
+        <h2>Patient details</h2>
+        <div class="presets">
+          <button type="button" class="ghost" data-preset="low">Low example</button>
+          <button type="button" class="ghost" data-preset="medium">Medium example</button>
+          <button type="button" class="ghost" data-preset="high">High example</button>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Demographics &amp; vitals</legend>
+        <label>Age <input name="age" type="number" min="18" max="100" required></label>
+        <label>Sex
+          <select name="sex" required><option value="1">Male</option><option value="0">Female</option></select>
+        </label>
+        <label>Resting blood pressure (mm Hg)
+          <input name="trestbps" type="number" min="80" max="220" required></label>
+        <label>Cholesterol (mg/dl)
+          <input name="chol" type="number" min="100" max="600" required></label>
+        <label>Fasting blood sugar &gt; 120 mg/dl
+          <select name="fbs" required><option value="0">No</option><option value="1">Yes</option></select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Symptoms &amp; tests</legend>
+        <label>Chest pain type (cp)
+          <select name="cp" required>
+            <option>0</option><option>1</option><option>2</option><option>3</option>
+          </select>
+        </label>
+        <label>Resting ECG (restecg)
+          <select name="restecg" required>
+            <option>0</option><option>1</option><option>2</option>
+          </select>
+        </label>
+        <label>Max heart rate (bpm)
+          <input name="thalach" type="number" min="60" max="220" required></label>
+        <label>Exercise-induced angina
+          <select name="exang" required><option value="0">No</option><option value="1">Yes</option></select>
+        </label>
+        <label>ST depression (oldpeak)
+          <input name="oldpeak" type="number" min="0" max="10" step="0.1" required></label>
+        <label>ST slope (slope)
+          <select name="slope" required>
+            <option>0</option><option>1</option><option>2</option>
+          </select>
+        </label>
+        <label>Major vessels (ca)
+          <select name="ca" required>
+            <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option>
+          </select>
+        </label>
+        <label>Thalassemia (thal)
+          <select name="thal" required>
+            <option>0</option><option>1</option><option>2</option><option>3</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <p class="hint">Coded fields use the encoding of the Kaggle <code>heart.csv</code> the model was trained on, which differs from the original UCI codes. See MODEL_CARD.md.</p>
+      <button type="submit" id="submit">Estimate risk</button>
+      <p class="error" id="error" role="alert" hidden></p>
+    </form>
+
+    <section class="card result" id="result" aria-live="polite">
+      <h2>Result</h2>
+      <div id="result-empty" class="muted">Fill in the form or load an example, then press <b>Estimate risk</b>.</div>
+      <div id="result-body" hidden>
+        <div class="badge" id="badge"></div>
+        <p class="prob"><span id="prob"></span><small>probability of heart disease</small></p>
+        <div class="meter" aria-hidden="true">
+          <div class="zone low"></div><div class="zone med"></div><div class="zone high"></div>
+          <div class="needle" id="needle"></div>
+        </div>
+        <div class="meter-labels"><span>Low &lt; 40%</span><span>Medium 40–70%</span><span>High ≥ 70%</span></div>
+        <p id="label" class="label"></p>
+        <p class="disclaimer" id="disclaimer"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <a href="/docs">API docs</a> · <a href="/model-info">Model info</a> · <a href="/health">Health</a>
+    <p>Educational project. Not a medical device.</p>
+  </footer>
+  <script src="/static/script.js"></script>
+</body>
+</html>
