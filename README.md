@@ -35,8 +35,9 @@ comparison of four classifiers. I then turned the best model into a deployable A
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
 - Web UI with example patients, a risk meter and readable error messages, on desktop and mobile
-- 39 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
-- Security headers (CSP, X-Frame-Options, nosniff) and strict input types with no silent coercion
+- 40 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
+  per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`)
 
 ## Architecture
 
@@ -163,8 +164,12 @@ Cross-validated trade-off for different thresholds:
 
 ### Limitations (read before trusting a result)
 
-- **It misses disease.** At the 0.40 threshold, about 1 in 6 disease cases is missed in cross-validation, and
-  8 of the 28 test patients with disease were labelled "unlikely". A screening tool would need recall well above 90%.
+- **It misses disease.** At the 0.40 threshold the miss rate depends on which evaluation you look at:
+  - **Hold-out test set** (recall 0.71): 8 of the 28 patients with disease, about **2 in 7**, were labelled "unlikely".
+  - **5-fold cross-validation** on all 303 patients (recall 0.84): about **1 in 6** disease cases is missed.
+
+  The test set is small (one patient moves recall by 3.6 points), so expect a miss rate somewhere between the two.
+  A screening tool would need recall well above 90%.
 - **Tiny, old, single-site data**: 303 patients from Cleveland (1988), 68% male. Recall is lower for men (0.73)
   than women (0.79) in cross-validation at the 0.5 threshold.
 - **Overfits**: 100% training accuracy versus 83% cross-validated, so results on new data will be less stable.

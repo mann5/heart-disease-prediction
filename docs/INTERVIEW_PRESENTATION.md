@@ -24,7 +24,8 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 - Metrics (disease = positive): ROC-AUC 0.913 on the test set, 0.904 ± 0.045 in 5-fold CV.
 - **Threshold choice:** moved from 0.5 to 0.40, checked with cross-validation on the training
   split only (no test labels): recall 0.74 → 0.81 at the same accuracy. Across all 303 patients, CV recall is 0.84. In healthcare, a missed case costs more than a false alarm.
-- Be upfront: about 1 in 6 disease cases is still missed, so this is not a screening tool.
+- Be upfront about misses, and say which number you mean: 8 of 28 test patients with disease (about 2 in 7,
+  recall 0.71) and about 1 in 6 in cross-validation (recall 0.84). Either way, it is not a screening tool.
 
 ## Slide 5 · Architecture (60 s)
 - Diagram: Browser → FastAPI (Pydantic validation) → Random Forest in memory → JSON.
@@ -32,10 +33,10 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 - Endpoints: `POST /predict`, `GET /model-info`, `GET /health`; Swagger docs at `/docs`.
 
 ## Slide 6 · Engineering quality (60 s)
-- 39 pytest tests: validation edge cases, label-direction sanity check, metric reproduction.
+- 40 pytest tests: validation edge cases, label-direction sanity check, metric reproduction.
 - CI on GitHub Actions: tests, Docker build and a container smoke test.
 - Docker: slim, non-root image with a health check. Render deploys automatically only after CI passes.
-- Security: strict input types, CSP and other headers, no input echoed back in errors.
+- Security: strict input types, CSP and other headers, no input echoed back in errors, per-IP rate limit (429).
 - Bug I found and fixed: sending `NaN` crashed the error handler with a 500; it now returns a 422.
 
 ## Slide 7 · Live demo (60 s)
@@ -46,7 +47,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 
 ## Slide 8 · Limitations and next steps (40 s)
 - Small, old, single-site, 68% male data; overfits (100% training accuracy); uncalibrated probabilities.
-- Next: calibration, external validation on the other UCI sites, SHAP explanations, rate limiting.
+- Next: calibration, external validation on the other UCI sites, SHAP explanations, a shared rate-limit store for scaling out.
 
 ## Slide 9 · What I learned (30 s)
 - Deployment work exposes data problems that notebooks hide (the label flip, version pinning).
@@ -58,10 +59,10 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## 2-minute version
 "I built CardioRisk, a live web API that estimates heart disease risk. It started as my internship project,
 where a Random Forest reached 0.90 ROC-AUC in cross-validation. I wrapped it in FastAPI with Pydantic
-validation, a responsive frontend, 39 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
+validation, a responsive frontend, 40 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
 I discovered the dataset's label was inverted and fixed it with evidence, and I moved the decision threshold to
-improve recall, validated on the training data only so the test set stayed untouched. I'm also clear that it misses about one in six
-disease cases, so it's a learning project, not a medical tool."
+improve recall, validated on the training data only so the test set stayed untouched. I'm also clear that it still misses disease cases,
+about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning project, not a medical tool."
 
 ## Likely questions and short answers
 | Question | Answer |

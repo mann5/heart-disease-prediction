@@ -1,3 +1,9 @@
+import os
+
+# Disable rate limiting for the test session (tests send hundreds of requests);
+# test_rate_limit_returns_429 swaps in a strict limiter explicitly.
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient

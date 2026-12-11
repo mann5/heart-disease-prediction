@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
+from app.rate_limit import RateLimiter
 from app.model import DECISION_THRESHOLD, FEATURES, RISK_BANDS, CardioRiskModel
 from app.schemas import HealthResponse, ModelInfoResponse, PatientData, PredictionResponse
 
@@ -23,6 +24,7 @@ DISCLAIMER = (
 async def lifespan(app: FastAPI):
     # Load the model once at startup instead of on every request.
     app.state.model = CardioRiskModel()
+    app.state.rate_limiter = RateLimiter()
     yield
 
 
@@ -95,7 +97,20 @@ def model_info(request: Request):
     }
 
 
-@app.post("/predict", response_model=PredictionResponse, tags=["model"])
+@app.post(
+    "/predict",
+    response_model=PredictionResponse,
+    tags=["model"],
+    responses={429: {"description": "Too many requests from this client; see the Retry-After header"}},
+)
 def predict(patient: PatientData, request: Request):
+    client_id = request.client.host if request.client else "unknown"
+    retry_after = request.app.state.rate_limiter.check(client_id)
+    if retry_after:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": f"Too many requests. Please wait {retry_after} seconds and try again."},
+            headers={"Retry-After": str(retry_after)},
+        )
     result = request.app.state.model.predict(patient.model_dump())
     return {**result, "disclaimer": DISCLAIMER}

@@ -24,11 +24,12 @@ production-style API with a web interface, automated tests, a Docker image and a
 |---|---|
 | `app/main.py` | FastAPI app: routes, security headers, error handling, static frontend |
 | `app/schemas.py` | Pydantic request and response models (validation + OpenAPI docs) |
+| `app/rate_limit.py` | In-memory per-client rate limiter for `POST /predict` |
 | `app/model.py` | Loads the model once, predicts, maps probability to risk band and label |
 | `app/static/` | Frontend: `index.html`, `style.css`, `script.js` (no framework, no build step) |
 | `scripts/evaluate_model.py` | Recomputes every metric into `models/model_metadata.json` |
 | `models/` | `random_forest.joblib` (served), `model_metadata.json`, original LR model and scaler |
-| `tests/` | 39 pytest tests: model unit tests and API integration tests |
+| `tests/` | 40 pytest tests: model unit tests and API integration tests |
 | `src/`, `notebooks/`, `reports/` | Original internship ML pipeline, kept unchanged apart from notes |
 | `Dockerfile`, `.dockerignore`, `render.yaml` | Container image and Render Blueprint |
 | `.github/workflows/tests.yml` | CI: tests, Docker build, container smoke test |
@@ -97,7 +98,8 @@ The served model is the saved file, unchanged. The script reloads it and writes 
 
 ### 3.5 Known limitations
 
-Recall is too low for real screening, the data is small, old and from one site, the model overfits
+Recall is too low for real screening: 8 of 28 disease cases (about 2 in 7) are missed on the test set and
+about 1 in 6 in cross-validation. The data is small, old and from one site, the model overfits
 (100% training accuracy), probabilities are not calibrated, and the patients are 68% male. Details are in
 [MODEL_CARD.md](MODEL_CARD.md).
 
@@ -178,13 +180,13 @@ The web interface.
 
 ## 7. Testing
 
-`pytest` runs 39 tests in about 5 seconds:
+`pytest` runs 40 tests in about 5 seconds:
 
 | Area | What is checked |
 |---|---|
 | Model | Risk-band boundaries, feature order, label direction (clinical sanity check), the known example patient, reproduction of the recorded ROC-AUC |
 | Validation | Missing, unknown, out-of-range and wrong-type fields; strict typing; NaN/Infinity return 422, not 500 |
-| API | `/health`, `/model-info`, `/predict` shape and determinism, all 303 dataset rows accepted, a real patient in each band, label consistent with threshold |
+| API | Rate limit returns 429 with `Retry-After` and leaves other endpoints alone; `/health`, `/model-info`, `/predict` shape and determinism, all 303 dataset rows accepted, a real patient in each band, label consistent with threshold |
 | Web | Frontend and static files served, OpenAPI paths, security headers present (and absent on `/docs`) |
 
 CI (GitHub Actions) runs the tests on Python 3.12, builds the Docker image and smoke-tests `/health` and
@@ -207,12 +209,15 @@ Local run: `uvicorn app.main:app --reload`, or `docker build -t cardiorisk-api .
 | Input | Strict Pydantic types, ranges, `extra="forbid"`, finite floats only |
 | Errors | 422 responses never echo the input back; no stack traces are returned |
 | Headers | `Content-Security-Policy` (self only), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` |
+| Abuse | `POST /predict` is limited to 30 requests per client IP per minute (sliding window, `RATE_LIMIT_PER_MINUTE` env var, `0` disables). Over the limit returns 429 with `Retry-After`; the frontend shows the message |
 | Frontend | No `innerHTML`, no inline scripts or styles, no third-party assets |
 | Container | Non-root user, slim base, no secrets, only runtime files copied |
 | Data | Stateless; no patient data is stored or logged beyond uvicorn's access line (method, path, status) |
 | Supply chain | Pinned dependencies; Dependabot for GitHub Actions and pip (scikit-learn excluded on purpose) |
 
-**Accepted risks (portfolio scope):** no rate limiting or authentication, so anyone can call the free API;
+**Accepted risks (portfolio scope):** no authentication, so anyone can call the free API. The rate limiter is
+in-memory (it resets on restart and suits one instance) and keys on the client IP that Render forwards, which
+a determined client can spoof; it stops casual abuse, not a targeted attack. Also:
 `/docs` is public; the joblib model file is trusted (pickle files must never be loaded from untrusted sources).
 
 ## 10. Future improvements
@@ -220,6 +225,6 @@ Local run: `uvicorn app.main:app --reload`, or `docker build -t cardiorisk-api .
 1. Retrain with calibration (`CalibratedClassifierCV`) and a shallower forest to reduce overfitting.
 2. Validate on the other UCI sites (Hungary, Switzerland, VA Long Beach) for external validity.
 3. Per-prediction explanations (SHAP values) shown in the UI.
-4. Rate limiting (for example `slowapi`) and request logging without personal data.
+4. A shared rate-limit store (for example Redis) if the app ever runs on several instances, plus request logging without personal data.
 5. Retrain under the latest scikit-learn and save to a portable format (skops or ONNX) instead of pickle.
 6. Map the Kaggle codes back to clinical labels after checking them against the UCI source.

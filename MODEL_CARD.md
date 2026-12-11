@@ -103,8 +103,9 @@ Top features by Gini importance: `cp` 0.158, `thalach` 0.119, `oldpeak` 0.113, `
 
 ## Limitations
 
-- **Recall is not good enough for screening.** About 16% of disease cases are missed in cross-validation, and
-  8 of 28 on the test set, including 8 placed in the Low band. A real screening tool would need much higher
+- **Recall is not good enough for screening.** On the hold-out test set (recall 0.71), 8 of 28 disease cases
+  (about 2 in 7) are missed, and all 8 fall in the Low band. In 5-fold cross-validation (recall 0.84) about 16%
+  (1 in 6) are missed. A real screening tool would need much higher
   sensitivity and prospective validation.
 - **Small data.** 303 patients from one hospital (Cleveland, 1988). Test-set metrics carry wide uncertainty
   (CV ROC-AUC standard deviation ≈ 0.045).

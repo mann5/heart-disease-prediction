@@ -120,3 +120,19 @@ def test_security_headers(client):
     assert "script-src 'self'" in r.headers["Content-Security-Policy"]
     # Swagger UI needs its CDN assets, so /docs must not get the strict CSP.
     assert "Content-Security-Policy" not in client.get("/docs").headers
+
+
+def test_rate_limit_returns_429(client, patient):
+    from app.rate_limit import RateLimiter
+
+    original = client.app.state.rate_limiter
+    client.app.state.rate_limiter = RateLimiter(limit_per_minute=3)
+    try:
+        codes = [client.post("/predict", json=patient).status_code for _ in range(4)]
+        assert codes == [200, 200, 200, 429]
+        r = client.post("/predict", json=patient)
+        assert int(r.headers["Retry-After"]) >= 1
+        assert "Too many requests" in r.json()["detail"]
+        assert client.get("/health").status_code == 200  # other endpoints are not limited
+    finally:
+        client.app.state.rate_limiter = original
