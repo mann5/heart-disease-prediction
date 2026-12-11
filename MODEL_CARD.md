@@ -7,7 +7,7 @@
 | Model | `RandomForestClassifier` (scikit-learn 1.9.1) |
 | Parameters | `n_estimators=100`, `max_depth=10`, `random_state=42`, other settings default |
 | Input | 13 numeric clinical features, unscaled |
-| Output | Probability of heart disease, 0/1 prediction at a 0.5 threshold, risk band |
+| Output | Probability of heart disease, 0/1 prediction at a 0.40 threshold, risk band |
 | File | `models/random_forest.joblib` (trained during the original internship project, unchanged) |
 
 ## Intended use
@@ -47,37 +47,73 @@ value present in the training data.
 
 ## Evaluation
 
-Computed by `scripts/evaluate_model.py` on the 61-patient test set, with heart disease as the positive class.
+Computed by `scripts/evaluate_model.py`, with heart disease as the positive class.
 
-| Metric | Value |
-|---|---|
-| ROC-AUC | 0.9129 |
-| 5-fold stratified CV ROC-AUC | 0.9039 ± 0.0448 |
-| Accuracy | 0.8361 |
-| Precision | 0.9500 |
-| Recall (sensitivity) | 0.6786 |
-| F1 | 0.7917 |
+| Metric | Hold-out test (61) | 5-fold CV, out-of-fold (303) |
+|---|---|---|
+| ROC-AUC | 0.9129 | 0.9039 ± 0.0448 (per fold) |
+| Recall | 0.7143 | 0.8406 |
+| Precision | 0.8000 | 0.8000 |
+| Accuracy | 0.7869 | 0.8317 |
+| F1 | 0.7547 | 0.8198 |
+| Brier score | 0.1292 | – |
+| Training accuracy | 1.0000 | – |
 
-Confusion matrix (rows = actual, columns = predicted):
+Test confusion matrix at threshold 0.40 (rows = actual, columns = predicted):
 
 | | Predicted healthy | Predicted disease |
 |---|---|---|
-| Actual healthy (33) | 32 | 1 |
-| Actual disease (28) | 9 | 19 |
+| Actual healthy (33) | 28 | 5 |
+| Actual disease (28) | 8 | 20 |
+
+Risk bands on the test set: Low = 28 healthy / 8 disease, Medium = 5 / 8, High = 0 / 12.
+
+### Decision threshold
+
+The original model used 0.5. **Selection (leakage-free):** 5-fold CV on the 242 training patients only, no
+test labels involved:
+
+| Threshold | Recall | Precision | F1 | Accuracy |
+|---|---|---|---|---|
+| 0.30 | 0.882 | 0.693 | 0.776 | 0.769 |
+| 0.35 | 0.864 | 0.736 | 0.795 | 0.798 |
+| **0.40** | **0.809** | **0.748** | **0.777** | **0.789** |
+| 0.45 | 0.800 | 0.759 | 0.779 | 0.793 |
+| 0.50 | 0.736 | 0.786 | 0.761 | 0.789 |
+
+On training data alone, 0.40 raises recall by 7 points over 0.5 at the same accuracy. It is not the F1 optimum
+(0.35 is), but it was kept because it matches the Medium band, so the label and the band never disagree.
+
+**Reporting:** out-of-fold CV on all 303 patients (used only to estimate performance, since these folds include
+the test patients):
+
+| Threshold | Recall | Precision | Accuracy |
+|---|---|---|---|
+| 0.30 | 0.899 | 0.685 | 0.766 |
+| 0.35 | 0.877 | 0.742 | 0.805 |
+| **0.40** | **0.841** | **0.800** | **0.832** |
+| 0.45 | 0.775 | 0.817 | 0.818 |
+| 0.50 | 0.739 | 0.823 | 0.809 |
+
+On all 303 patients, 0.40 raises recall by 10 points over 0.5 for a 2-point precision cost. On the small test set it raises recall from 0.68 to 0.71
+(9 → 8 missed) and lowers accuracy from 0.84 to 0.79: with only 28 disease cases, one patient moves recall
+by 3.6 points, so the cross-validated figures are the more reliable guide.
 
 Top features by Gini importance: `cp` 0.158, `thalach` 0.119, `oldpeak` 0.113, `thal` 0.107, `chol` 0.088.
 
 ## Limitations
 
-- **Small data.** 303 patients from one hospital (Cleveland, 1988). The test set has 61 patients, so
-  metrics carry wide uncertainty (CV standard deviation ≈ 0.045 ROC-AUC).
-- **Misses some disease at the default threshold.** Recall is 68%: 9 of 28 test patients with disease were
-  predicted healthy. The Medium band (40–70%) flags borderline cases; lowering the threshold would
-  trade precision for recall.
+- **Recall is not good enough for screening.** On the hold-out test set (recall 0.71), 8 of 28 disease cases
+  (about 2 in 7) are missed, and all 8 fall in the Low band. In 5-fold cross-validation (recall 0.84) about 16%
+  (1 in 6) are missed. A real screening tool would need much higher
+  sensitivity and prospective validation.
+- **Small data.** 303 patients from one hospital (Cleveland, 1988). Test-set metrics carry wide uncertainty
+  (CV ROC-AUC standard deviation ≈ 0.045).
+- **Overfitting.** `max_depth=10` reaches 100% training accuracy against about 83% cross-validated.
 - **Probabilities are not calibrated.** Random Forest vote shares often reach 0% or 100%; treat them as
   scores, not exact risks.
-- **Population bias.** About 68% of the patients are male, and the data reflects one US clinic in the
-  1980s. Performance on other populations is unknown.
+- **Population bias.** About 68% of patients are male. In cross-validation at the 0.5 threshold, recall was
+  0.73 for men and 0.79 for women (ROC-AUC 0.88 vs 0.92). Performance on other populations is unknown.
 - **Re-coded features.** The Kaggle encoding differs from the UCI documentation, so values from other
   sources must be mapped carefully.
 

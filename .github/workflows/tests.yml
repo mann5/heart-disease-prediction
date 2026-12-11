@@ -2,7 +2,11 @@ name: tests
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -21,3 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t cardiorisk-api .
+      - name: Smoke-test the container
+        run: |
+          docker run -d --name api -p 8000:8000 cardiorisk-api
+          for i in $(seq 20); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf -X POST localhost:8000/predict -H 'Content-Type: application/json' \
+            -d '{"age":57,"sex":1,"cp":2,"trestbps":130,"chol":236,"fbs":0,"restecg":1,"thalach":174,"exang":0,"oldpeak":0.0,"slope":2,"ca":0,"thal":2}'

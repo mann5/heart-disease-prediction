@@ -17,6 +17,13 @@ ready for free deployment on **Render**.
 
 ![CardioRisk web app](docs/screenshots/app-desktop.png)
 
+<details><summary>More screenshots (full page, mobile)</summary>
+
+![Full page](docs/screenshots/app-full.png)
+
+<img src="docs/screenshots/app-mobile.png" width="320" alt="Mobile view">
+</details>
+
 This project started as my AI internship project with EdiGlobe (Dec 2025 to Feb 2026): EDA and a
 comparison of four classifiers. I then turned the best model into a deployable API.
 
@@ -28,7 +35,9 @@ comparison of four classifiers. I then turned the best model into a deployable A
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
 - Web UI with example patients, a risk meter and readable error messages, on desktop and mobile
-- 32 automated tests, GitHub Actions CI, a non-root Docker image with a health check
+- 40 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
+  per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`)
 
 ## Architecture
 
@@ -40,7 +49,8 @@ FastAPI (app/main.py)
    ├─ Pydantic (app/schemas.py)  → rejects invalid input with 422
    └─ CardioRiskModel (app/model.py)
         ├─ Random Forest loaded once at startup (joblib)
-        └─ probability → risk category (Low < 40% ≤ Medium < 70% ≤ High)
+        ├─ probability → risk category (Low < 40% ≤ Medium < 70% ≤ High)
+        └─ probability ≥ 0.40 → "Heart disease likely"
    ▼
 JSON {prediction, label, probability, risk_category, disclaimer}
 ```
@@ -125,26 +135,46 @@ curl -X POST https://cardiorisk-api-kn3c.onrender.com/predict -H "Content-Type: 
 
 ### `GET /model-info` and `GET /health`
 
-`/model-info` returns the model parameters and the metrics in `models/model_metadata.json`.
+`/model-info` returns the model parameters, decision threshold, test and cross-validation metrics from `models/model_metadata.json`.
 `/health` returns `{"status": "ok", "model_loaded": true, "api_version": "1.0.0"}`.
 
 ## Model performance
 
-All numbers below are produced by `python scripts/evaluate_model.py` from the saved model and
-`data/heart.csv`, on the original stratified 80/20 split (61 test patients). "Positive" means heart disease.
+All numbers below are produced by `python scripts/evaluate_model.py` from the saved model and `data/heart.csv`.
+"Positive" means heart disease. The API says "heart disease likely" at a probability of **0.40 or above**; this
+threshold trades a little precision for more recall; on cross-validation of the training patients alone
+(no test labels) it raises recall from 0.74 to 0.81.
 
-| Metric | Value |
-|---|---|
-| ROC-AUC (test) | 0.9129 |
-| ROC-AUC (5-fold CV) | 0.9039 ± 0.0448 |
-| Accuracy | 0.8361 |
-| Precision (disease) | 0.9500 |
-| Recall (disease) | 0.6786 |
-| F1 (disease) | 0.7917 |
+| Metric | Hold-out test (61 patients) | 5-fold CV (all 303, out-of-fold) |
+|---|---|---|
+| ROC-AUC | 0.9129 | 0.9039 ± 0.0448 |
+| Recall (sensitivity) | 0.7143 | 0.8406 |
+| Precision | 0.8000 | 0.8000 |
+| Accuracy | 0.7869 | 0.8317 |
+| F1 | 0.7547 | 0.8198 |
+| Brier score | 0.1292 | – |
 
-The model is cautious: when it says "disease likely" it is right 95% of the time, but at the 0.5
-threshold it catches 19 of the 28 test patients with disease. The Medium band (40–70%) exists so that
-borderline cases are flagged rather than dismissed. See [MODEL_CARD.md](MODEL_CARD.md) for details and limitations.
+Cross-validated trade-off for different thresholds:
+
+| Threshold | Recall | Precision | Accuracy |
+|---|---|---|---|
+| 0.30 | 0.899 | 0.685 | 0.766 |
+| **0.40 (used)** | **0.841** | **0.800** | **0.832** |
+| 0.50 | 0.739 | 0.823 | 0.809 |
+
+### Limitations (read before trusting a result)
+
+- **It misses disease.** At the 0.40 threshold the miss rate depends on which evaluation you look at:
+  - **Hold-out test set** (recall 0.71): 8 of the 28 patients with disease, about **2 in 7**, were labelled "unlikely".
+  - **5-fold cross-validation** on all 303 patients (recall 0.84): about **1 in 6** disease cases is missed.
+
+  The test set is small (one patient moves recall by 3.6 points), so expect a miss rate somewhere between the two.
+  A screening tool would need recall well above 90%.
+- **Tiny, old, single-site data**: 303 patients from Cleveland (1988), 68% male. Recall is lower for men (0.73)
+  than women (0.79) in cross-validation at the 0.5 threshold.
+- **Overfits**: 100% training accuracy versus 83% cross-validated, so results on new data will be less stable.
+- **Not calibrated**: scores of 0% or 100% are common, so treat the probability as a ranking, not a true risk.
+- **Not a medical device.** It is a learning and portfolio project. See [MODEL_CARD.md](MODEL_CARD.md).
 
 ### Label direction (important)
 
@@ -194,7 +224,9 @@ heart-disease-prediction/
 ├── data/heart.csv            # UCI Heart Disease dataset, Kaggle copy (303 × 14)
 ├── notebooks/                # original Jupyter notebook
 ├── reports/                  # original metrics and figures
-├── docs/                     # project report and screenshots
+├── docs/                     # project report, screenshots, interview outline
+├── PROJECT_DOCUMENTATION.md  # full technical documentation
+├── MODEL_CARD.md             # model details, metrics and limitations
 ├── Dockerfile, render.yaml   # container and Render deployment
 ├── requirements.txt          # API runtime (pinned)
 └── requirements-dev.txt      # + tests and the original ML tooling
@@ -211,6 +243,12 @@ The live app runs at <https://cardiorisk-api-kn3c.onrender.com> on Render's free
 4. After that, every push to `main` redeploys automatically once the GitHub Actions tests pass.
 
 Free Render services sleep after 15 minutes without traffic, so the first request after a quiet period can take up to a minute.
+
+## Documentation
+
+- [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md): problem, ML workflow, architecture, API reference, testing, deployment and security
+- [MODEL_CARD.md](MODEL_CARD.md): model details, evaluation and limitations
+- [docs/INTERVIEW_PRESENTATION.md](docs/INTERVIEW_PRESENTATION.md): how to present this project in an interview
 
 ## Tech stack
 

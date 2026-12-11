@@ -3,108 +3,162 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CardioRisk · Heart Disease Risk Estimator</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❤</text></svg>">
+  <meta name="description" content="CardioRisk: heart disease risk estimation with an explainable machine learning model.">
+  <title>CardioRisk · Heart Disease Risk Assessment</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%230e7490' d='M12 21s-7-4.4-9.3-9C1 8.6 3 5 6.5 5c2 0 3.5 1.2 4.3 2.3h2.4C14 6.2 15.5 5 17.5 5 21 5 23 8.6 21.3 12 19 16.6 12 21 12 21z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <a class="skip" href="#assess">Skip to assessment</a>
+  <nav class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.4-9.3-9C1 8.6 3 5 6.5 5c2 0 3.5 1.2 4.3 2.3h2.4C14 6.2 15.5 5 17.5 5 21 5 23 8.6 21.3 12 19 16.6 12 21 12 21z"/><path class="pulse" d="M3 12h4l2-3 3 6 2-3h7"/></svg>
+        CardioRisk
+      </a>
+      <div class="nav-links">
+        <a href="#assess">Assessment</a>
+        <a href="#how">How it works</a>
+        <a href="#model">Model</a>
+        <a href="/docs">API</a>
+      </div>
+    </div>
+  </nav>
+
   <header class="hero">
     <div class="wrap">
-      <p class="eyebrow">Machine learning demo</p>
-      <h1>CardioRisk</h1>
-      <p class="lead">Estimate heart disease risk from 13 clinical measurements using a Random Forest
-        trained on the UCI Heart Disease dataset.</p>
+      <span class="pill">Research demo · not a medical device</span>
+      <h1>Heart disease risk assessment, explained.</h1>
+      <p class="lead">Enter 13 routine clinical measurements and get an estimated probability of heart disease from a
+        Random Forest model trained on the UCI Heart Disease dataset, with its accuracy and limitations shown openly.</p>
       <div class="stats" id="stats" aria-live="polite"></div>
     </div>
   </header>
 
-  <main class="wrap grid">
-    <form id="patient-form" class="card" novalidate>
-      <div class="card-head">
-        <h2>Patient details</h2>
-        <div class="presets">
-          <button type="button" class="ghost" data-preset="low">Low example</button>
-          <button type="button" class="ghost" data-preset="medium">Medium example</button>
-          <button type="button" class="ghost" data-preset="high">High example</button>
+  <main class="wrap">
+    <section id="assess" class="grid">
+      <form id="patient-form" class="card" novalidate>
+        <div class="card-head">
+          <div>
+            <h2>Patient details</h2>
+            <p class="sub">All 13 fields are required. Try an example patient from the dataset:</p>
+          </div>
+          <div class="presets" role="group" aria-label="Example patients">
+            <button type="button" class="chip" data-preset="low">Low</button>
+            <button type="button" class="chip" data-preset="medium">Medium</button>
+            <button type="button" class="chip" data-preset="high">High</button>
+          </div>
         </div>
-      </div>
 
-      <fieldset>
-        <legend>Demographics &amp; vitals</legend>
-        <label>Age <input name="age" type="number" min="18" max="100" required></label>
-        <label>Sex
-          <select name="sex" required><option value="1">Male</option><option value="0">Female</option></select>
-        </label>
-        <label>Resting blood pressure (mm Hg)
-          <input name="trestbps" type="number" min="80" max="220" required></label>
-        <label>Cholesterol (mg/dl)
-          <input name="chol" type="number" min="100" max="600" required></label>
-        <label>Fasting blood sugar &gt; 120 mg/dl
-          <select name="fbs" required><option value="0">No</option><option value="1">Yes</option></select>
-        </label>
-      </fieldset>
+        <fieldset>
+          <legend><span class="step">1</span> Demographics &amp; vitals</legend>
+          <label>Age <small>years</small><input name="age" type="number" min="18" max="100" required></label>
+          <label>Sex
+            <select name="sex" required><option value="1">Male</option><option value="0">Female</option></select>
+          </label>
+          <label>Resting blood pressure <small>mm Hg</small><input name="trestbps" type="number" min="80" max="220" required></label>
+          <label>Serum cholesterol <small>mg/dl</small><input name="chol" type="number" min="100" max="600" required></label>
+          <label>Fasting blood sugar &gt; 120 mg/dl
+            <select name="fbs" required><option value="0">No</option><option value="1">Yes</option></select>
+          </label>
+        </fieldset>
 
-      <fieldset>
-        <legend>Symptoms &amp; tests</legend>
-        <label>Chest pain type (cp)
-          <select name="cp" required>
-            <option>0</option><option>1</option><option>2</option><option>3</option>
-          </select>
-        </label>
-        <label>Resting ECG (restecg)
-          <select name="restecg" required>
-            <option>0</option><option>1</option><option>2</option>
-          </select>
-        </label>
-        <label>Max heart rate (bpm)
-          <input name="thalach" type="number" min="60" max="220" required></label>
-        <label>Exercise-induced angina
-          <select name="exang" required><option value="0">No</option><option value="1">Yes</option></select>
-        </label>
-        <label>ST depression (oldpeak)
-          <input name="oldpeak" type="number" min="0" max="10" step="0.1" required></label>
-        <label>ST slope (slope)
-          <select name="slope" required>
-            <option>0</option><option>1</option><option>2</option>
-          </select>
-        </label>
-        <label>Major vessels (ca)
-          <select name="ca" required>
-            <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option>
-          </select>
-        </label>
-        <label>Thalassemia (thal)
-          <select name="thal" required>
-            <option>0</option><option>1</option><option>2</option><option>3</option>
-          </select>
-        </label>
-      </fieldset>
+        <fieldset>
+          <legend><span class="step">2</span> Exercise test</legend>
+          <label>Max heart rate <small>bpm</small><input name="thalach" type="number" min="60" max="220" required></label>
+          <label>Exercise-induced angina
+            <select name="exang" required><option value="0">No</option><option value="1">Yes</option></select>
+          </label>
+          <label>ST depression <small>oldpeak</small><input name="oldpeak" type="number" min="0" max="10" step="0.1" required></label>
+          <label>ST slope <small>slope, 0–2</small>
+            <select name="slope" required><option>0</option><option>1</option><option>2</option></select>
+          </label>
+        </fieldset>
 
-      <p class="hint">Coded fields use the encoding of the Kaggle <code>heart.csv</code> the model was trained on, which differs from the original UCI codes. See MODEL_CARD.md.</p>
-      <button type="submit" id="submit">Estimate risk</button>
-      <p class="error" id="error" role="alert" hidden></p>
-    </form>
+        <fieldset>
+          <legend><span class="step">3</span> Diagnostic codes</legend>
+          <label>Chest pain type <small>cp, 0–3</small>
+            <select name="cp" required><option>0</option><option>1</option><option>2</option><option>3</option></select>
+          </label>
+          <label>Resting ECG <small>restecg, 0–2</small>
+            <select name="restecg" required><option>0</option><option>1</option><option>2</option></select>
+          </label>
+          <label>Major vessels <small>ca, 0–4</small>
+            <select name="ca" required><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+          </label>
+          <label>Thalassemia <small>thal, 0–3</small>
+            <select name="thal" required><option>0</option><option>1</option><option>2</option><option>3</option></select>
+          </label>
+        </fieldset>
+        <p class="hint">Coded fields use the encoding of the Kaggle <code>heart.csv</code> the model was trained on, which
+          differs from the original UCI codes.</p>
 
-    <section class="card result" id="result" aria-live="polite">
-      <h2>Result</h2>
-      <div id="result-empty" class="muted">Fill in the form or load an example, then press <b>Estimate risk</b>.</div>
-      <div id="result-body" hidden>
-        <div class="badge" id="badge"></div>
-        <p class="prob"><span id="prob"></span><small>probability of heart disease</small></p>
-        <div class="meter" aria-hidden="true">
-          <div class="zone low"></div><div class="zone med"></div><div class="zone high"></div>
-          <div class="needle" id="needle"></div>
+        <div class="actions">
+          <button type="submit" id="submit" class="primary">Assess risk</button>
+          <button type="reset" class="secondary">Clear</button>
         </div>
-        <div class="meter-labels"><span>Low &lt; 40%</span><span>Medium 40–70%</span><span>High ≥ 70%</span></div>
-        <p id="label" class="label"></p>
-        <p class="disclaimer" id="disclaimer"></p>
+        <p class="error" id="error" role="alert" hidden></p>
+      </form>
+
+      <aside class="card result" id="result" aria-live="polite">
+        <h2>Result</h2>
+        <div id="result-empty" class="empty">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-3 3 6 2-3h7"/></svg>
+          <p>Fill in the form or load an example patient, then press <b>Assess risk</b>.</p>
+        </div>
+        <div id="result-body" hidden>
+          <div class="badge" id="badge"></div>
+          <p class="prob"><span id="prob"></span><small>estimated probability of heart disease</small></p>
+          <div class="meter" aria-hidden="true">
+            <div class="zone low"></div><div class="zone med"></div><div class="zone high"></div>
+            <div class="needle" id="needle"></div>
+          </div>
+          <div class="meter-labels"><span>Low &lt; 40%</span><span>Medium 40–70%</span><span>High ≥ 70%</span></div>
+          <p id="label" class="label"></p>
+          <p id="advice" class="advice"></p>
+          <p class="disclaimer" id="disclaimer"></p>
+        </div>
+      </aside>
+    </section>
+
+    <section id="how" class="section">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><b>Validate</b><span>FastAPI and Pydantic check every field for type and clinical range before the model sees it.</span></li>
+        <li><b>Predict</b><span>A 100-tree Random Forest, loaded once at startup, estimates the probability of heart disease.</span></li>
+        <li><b>Explain</b><span>The probability is mapped to a Low, Medium or High band. At 40% or above the result reads “heart disease likely”.</span></li>
+      </ol>
+    </section>
+
+    <section id="model" class="section">
+      <h2>Model transparency</h2>
+      <div class="model-grid">
+        <div class="card">
+          <h3>Performance</h3>
+          <table class="metrics" id="metrics"><tbody><tr><td>Loading…</td></tr></tbody></table>
+          <p class="sub">Positive class = heart disease. Hold-out test set of 61 patients and 5-fold cross-validation on all 303.</p>
+        </div>
+        <div class="card">
+          <h3>Limitations</h3>
+          <ul class="limits">
+            <li>Trained on only 303 patients from one clinic (Cleveland, 1988).</li>
+            <li>It still misses disease: 8 of 28 cases (about 2 in 7, recall 71%) on the hold-out test set, and about 1 in 6 (recall 84%) in cross-validation.</li>
+            <li>Probabilities are not calibrated; treat them as a ranking score.</li>
+            <li>Not validated for clinical use. It must never replace a doctor.</li>
+          </ul>
+          <p class="sub"><a href="https://github.com/mann5/heart-disease-prediction/blob/main/MODEL_CARD.md">Read the full model card →</a></p>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="wrap footer">
-    <a href="/docs">API docs</a> · <a href="/model-info">Model info</a> · <a href="/health">Health</a>
-    <p>Educational project. Not a medical device.</p>
+  <footer class="footer">
+    <div class="wrap">
+      <p><b>CardioRisk</b> · Built by Mann Sharma with scikit-learn, FastAPI and Docker.</p>
+      <p><a href="https://github.com/mann5/heart-disease-prediction">GitHub</a> · <a href="/docs">API docs</a> ·
+        <a href="/model-info">Model info</a> · <a href="/health">Health</a></p>
+      <p class="fine">Educational project. Not a medical device and not medical advice.</p>
+    </div>
   </footer>
   <script src="/static/script.js"></script>
 </body>
