@@ -61,6 +61,11 @@ def main():
     y_all = (y == DISEASE_CLASS).astype(int)
     fold_auc = [roc_auc_score(y_all.iloc[te], oof[te]) for _, te in cv.split(X, y)]
 
+    # Threshold selection must not see test labels: sweep thresholds on 5-fold CV of the
+    # 242 training patients only.
+    oof_train = cross_val_predict(clone(model), X_train, y_train, cv=cv, method="predict_proba")[:, disease_col]
+    y_train_d = (y_train == DISEASE_CLASS).astype(int)
+
     importance = sorted(zip(features, model.feature_importances_), key=lambda t: -t[1])
     orig_pred = model.predict(X_test)
 
@@ -85,6 +90,10 @@ def main():
             "out_of_fold_roc_auc": round(roc_auc_score(y_all, oof), 4),
             "at_threshold": scores(y_all, oof, DECISION_THRESHOLD),
             "threshold_sweep": {f"{t:.2f}": scores(y_all, oof, t) for t in (0.3, 0.35, 0.4, 0.45, 0.5)},
+        },
+        "threshold_selection": {
+            "data": "5-fold CV on the 242 training patients only (no test labels)",
+            "sweep": {f"{t:.2f}": scores(y_train_d, oof_train, t) for t in (0.3, 0.35, 0.4, 0.45, 0.5)},
         },
         "original_report_metrics": {
             "positive_class": "target == 1, threshold 0.5",

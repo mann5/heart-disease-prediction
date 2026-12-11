@@ -87,8 +87,11 @@ The served model is the saved file, unchanged. The script reloads it and writes 
 
 ### 3.4 Decision threshold and risk bands
 
-- **Threshold 0.40** for "Heart disease likely", chosen on cross-validated predictions to raise recall
-  (0.74 → 0.84) for a small precision cost (0.82 → 0.80). Missing a sick patient is worse than a false alarm.
+- **Threshold 0.40** for "Heart disease likely". Validated without test labels (5-fold CV on the 242 training
+  patients): recall 0.74 → 0.81 at the same accuracy. Across all 303 patients CV recall goes 0.74 → 0.84 for a
+  small precision cost (0.82 → 0.80). Missing a sick patient is worse than a false alarm.
+- **Leakage checks:** refitting on the training split alone reproduces the saved model's predictions exactly; the
+  duplicated row sits entirely in the training split; scaling is not used by the Random Forest.
 - **Risk bands** (from the original report): Low < 40%, Medium 40–70%, High ≥ 70%. The threshold equals the
   start of the Medium band, so the label and the band never contradict each other.
 

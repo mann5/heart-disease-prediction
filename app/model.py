@@ -18,9 +18,9 @@ FEATURES = [
 
 # Risk bands from the project report: Low < 40%, Medium 40-70%, High >= 70%.
 RISK_BANDS = {"Low": (0.0, 0.40), "Medium": (0.40, 0.70), "High": (0.70, 1.0)}
-# Probability at or above which the API says "Heart disease likely". 0.40 was chosen on
-# 5-fold cross-validation (not the test set) to favour recall, and it matches the start
-# of the Medium band. See MODEL_CARD.md, "Decision threshold".
+# Probability at or above which the API says "Heart disease likely". 0.40 favours recall
+# (checked on 5-fold CV of the training split only) and matches the start of the Medium
+# band. See MODEL_CARD.md, "Decision threshold".
 DECISION_THRESHOLD = 0.40
 
 # Which value of the dataset's `target` column means "heart disease".

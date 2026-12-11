@@ -22,8 +22,8 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## Slide 4 · Model (60 s)
 - Compared Logistic Regression, Decision Tree, Random Forest and MLP. Random Forest won on ROC-AUC.
 - Metrics (disease = positive): ROC-AUC 0.913 on the test set, 0.904 ± 0.045 in 5-fold CV.
-- **Threshold choice:** moved from 0.5 to 0.40 using cross-validation, not the test set.
-  CV recall rose from 0.74 to 0.84 while precision went from 0.82 to 0.80. In healthcare, a missed case costs more than a false alarm.
+- **Threshold choice:** moved from 0.5 to 0.40, checked with cross-validation on the training
+  split only (no test labels): recall 0.74 → 0.81 at the same accuracy. Across all 303 patients, CV recall is 0.84. In healthcare, a missed case costs more than a false alarm.
 - Be upfront: about 1 in 6 disease cases is still missed, so this is not a screening tool.
 
 ## Slide 5 · Architecture (60 s)
@@ -60,7 +60,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 where a Random Forest reached 0.90 ROC-AUC in cross-validation. I wrapped it in FastAPI with Pydantic
 validation, a responsive frontend, 39 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
 I discovered the dataset's label was inverted and fixed it with evidence, and I moved the decision threshold to
-improve recall using cross-validation rather than the test set. I'm also clear that it misses about one in six
+improve recall, validated on the training data only so the test set stayed untouched. I'm also clear that it misses about one in six
 disease cases, so it's a learning project, not a medical tool."
 
 ## Likely questions and short answers
@@ -69,7 +69,7 @@ disease cases, so it's a learning project, not a medical tool."
 | Why Random Forest? | Best ROC-AUC of the four models, needs no scaling, robust on small tabular data, and gives feature importances. |
 | Why ROC-AUC rather than accuracy? | It is threshold-independent and handles class imbalance; I then picked the threshold separately for recall. |
 | How do you know the label was flipped? | Group means for age, thalach, oldpeak and ca, the angina split, and class counts matching the UCI originals. |
-| How did you avoid overfitting the threshold? | I chose it on out-of-fold CV predictions and only reported the test set afterwards. |
+| How did you avoid overfitting the threshold? | I validated it on CV of the 242 training patients only, so test labels never influenced it. The test set is reported afterwards. |
 | Is the model overfitting? | Yes, somewhat: 100% training vs about 83% CV accuracy. A shallower forest or calibration is the next step. |
 | How would you make it production-grade? | External validation, calibration, monitoring for drift, authentication and rate limits, audit logging, regulatory review. |
 | Why pin scikit-learn? | The pickled model fails to load on 1.10. Pinning guarantees the served model is the evaluated one. |

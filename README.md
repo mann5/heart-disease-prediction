@@ -141,7 +141,8 @@ curl -X POST https://cardiorisk-api-kn3c.onrender.com/predict -H "Content-Type: 
 
 All numbers below are produced by `python scripts/evaluate_model.py` from the saved model and `data/heart.csv`.
 "Positive" means heart disease. The API says "heart disease likely" at a probability of **0.40 or above**; this
-threshold was chosen on cross-validation (not on the test set) to catch more disease cases.
+threshold trades a little precision for more recall; on cross-validation of the training patients alone
+(no test labels) it raises recall from 0.74 to 0.81.
 
 | Metric | Hold-out test (61 patients) | 5-fold CV (all 303, out-of-fold) |
 |---|---|---|

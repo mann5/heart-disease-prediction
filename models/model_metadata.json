@@ -68,6 +68,41 @@
       }
     }
   },
+  "threshold_selection": {
+    "data": "5-fold CV on the 242 training patients only (no test labels)",
+    "sweep": {
+      "0.30": {
+        "accuracy": 0.7686,
+        "precision": 0.6929,
+        "recall": 0.8818,
+        "f1": 0.776
+      },
+      "0.35": {
+        "accuracy": 0.7975,
+        "precision": 0.7364,
+        "recall": 0.8636,
+        "f1": 0.795
+      },
+      "0.40": {
+        "accuracy": 0.7893,
+        "precision": 0.7479,
+        "recall": 0.8091,
+        "f1": 0.7773
+      },
+      "0.45": {
+        "accuracy": 0.7934,
+        "precision": 0.7586,
+        "recall": 0.8,
+        "f1": 0.7788
+      },
+      "0.50": {
+        "accuracy": 0.7893,
+        "precision": 0.7864,
+        "recall": 0.7364,
+        "f1": 0.7606
+      }
+    }
+  },
   "original_report_metrics": {
     "positive_class": "target == 1, threshold 0.5",
     "precision": 0.7805,

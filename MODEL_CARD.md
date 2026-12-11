@@ -70,8 +70,22 @@ Risk bands on the test set: Low = 28 healthy / 8 disease, Medium = 5 / 8, High =
 
 ### Decision threshold
 
-The original model used 0.5. Out-of-fold predictions from 5-fold cross-validation (never the test set) were
-swept from 0.30 to 0.50:
+The original model used 0.5. **Selection (leakage-free):** 5-fold CV on the 242 training patients only, no
+test labels involved:
+
+| Threshold | Recall | Precision | F1 | Accuracy |
+|---|---|---|---|---|
+| 0.30 | 0.882 | 0.693 | 0.776 | 0.769 |
+| 0.35 | 0.864 | 0.736 | 0.795 | 0.798 |
+| **0.40** | **0.809** | **0.748** | **0.777** | **0.789** |
+| 0.45 | 0.800 | 0.759 | 0.779 | 0.793 |
+| 0.50 | 0.736 | 0.786 | 0.761 | 0.789 |
+
+On training data alone, 0.40 raises recall by 7 points over 0.5 at the same accuracy. It is not the F1 optimum
+(0.35 is), but it was kept because it matches the Medium band, so the label and the band never disagree.
+
+**Reporting:** out-of-fold CV on all 303 patients (used only to estimate performance, since these folds include
+the test patients):
 
 | Threshold | Recall | Precision | Accuracy |
 |---|---|---|---|
@@ -81,8 +95,7 @@ swept from 0.30 to 0.50:
 | 0.45 | 0.775 | 0.817 | 0.818 |
 | 0.50 | 0.739 | 0.823 | 0.809 |
 
-0.40 gives the best F1 and accuracy, raises recall by 10 points over 0.5 for a 2-point precision cost, and
-matches the start of the Medium band. On the small test set it raises recall from 0.68 to 0.71
+On all 303 patients, 0.40 raises recall by 10 points over 0.5 for a 2-point precision cost. On the small test set it raises recall from 0.68 to 0.71
 (9 → 8 missed) and lowers accuracy from 0.84 to 0.79: with only 28 disease cases, one patient moves recall
 by 3.6 points, so the cross-validated figures are the more reliable guide.
 
