@@ -1,8 +1,11 @@
 """Unit tests for the model wrapper and risk bands (no HTTP involved)."""
+import numpy as np
+import pandas as pd
 import pytest
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
 
+from app.explain import explain
 from app.model import DISEASE_CLASS, FEATURES, CardioRiskModel, risk_category
 
 
@@ -48,3 +51,26 @@ def test_saved_model_reproduces_reported_test_auc(model, heart_df):
     disease_col = list(model.model.classes_).index(DISEASE_CLASS)
     auc = roc_auc_score(y_test == DISEASE_CLASS, model.model.predict_proba(X_test)[:, disease_col])
     assert auc == pytest.approx(model.metadata["metrics"]["roc_auc"], abs=1e-4)
+
+
+def test_contributions_add_up_to_probability(model, heart_df):
+    # base_value + sum of all feature contributions must equal predict_proba exactly.
+    disease_col = list(model.model.classes_).index(DISEASE_CLASS)
+    rows = heart_df[FEATURES].iloc[::10]
+    for i in range(len(rows)):
+        row = rows.iloc[[i]]
+        ex = explain(model.model, row, FEATURES, disease_col)
+        total = ex["base_value"] + sum(ex["contributions"].values())
+        assert total == pytest.approx(model.model.predict_proba(row)[0, disease_col], abs=1e-9)
+
+
+def test_explanation_points_the_right_way_for_clear_cases(model, heart_df):
+    # Many blocked vessels should push risk up; none should pull it down, on average.
+    contrib = []
+    for r in heart_df[FEATURES].to_dict(orient="records"):
+        row = pd.DataFrame([r], columns=FEATURES)
+        ex = explain(model.model, row, FEATURES, list(model.model.classes_).index(DISEASE_CLASS))
+        contrib.append((r["ca"], ex["contributions"]["ca"]))
+    many = np.mean([c for ca, c in contrib if ca >= 2])
+    none = np.mean([c for ca, c in contrib if ca == 0])
+    assert many > 0 > none

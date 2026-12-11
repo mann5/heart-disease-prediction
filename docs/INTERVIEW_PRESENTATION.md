@@ -41,13 +41,14 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 
 ## Slide 7 · Live demo (60 s)
 1. Load the "High" example and press Assess risk: High band, with the meter and the interpretation.
-2. Load "Medium": 44.7%, "likely". Explain the 40% threshold.
+2. Load "Medium": 44.7%, "likely". Explain the 40% threshold, then the "Why this result" bars: chest pain type pushes it up, normal thal and no blocked vessels pull it down.
 3. Open `/docs` and run `/predict` with `age: 150` to show the 422 validation error.
 4. Scroll to "Model transparency": the limitations are shown in the product itself.
 
 ## Slide 8 · Limitations and next steps (40 s)
-- Small, old, single-site, 68% male data; overfits (100% training accuracy); uncalibrated probabilities.
-- Next: calibration, external validation on the other UCI sites, SHAP explanations, a shared rate-limit store for scaling out.
+- Small, old, single-site, 68% male data; overfits (100% training accuracy); calibration only checked on small data.
+- Done since: a calibration check (CV ECE 0.038; Platt scaling not worth it) and per-prediction explanations in the API and UI.
+- Next: external validation on the other UCI sites, a shallower forest, compare with exact SHAP, a shared rate-limit store.
 
 ## Slide 9 · What I learned (30 s)
 - Deployment work exposes data problems that notebooks hide (the label flip, version pinning).
@@ -59,7 +60,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## 2-minute version
 "I built CardioRisk, a live web API that estimates heart disease risk. It started as my internship project,
 where a Random Forest reached 0.90 ROC-AUC in cross-validation. I wrapped it in FastAPI with Pydantic
-validation, a responsive frontend, 40 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
+validation, a responsive frontend, 44 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
 I discovered the dataset's label was inverted and fixed it with evidence, and I moved the decision threshold to
 improve recall, validated on the training data only so the test set stayed untouched. I'm also clear that it still misses disease cases,
 about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning project, not a medical tool."
@@ -71,7 +72,9 @@ about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning p
 | Why ROC-AUC rather than accuracy? | It is threshold-independent and handles class imbalance; I then picked the threshold separately for recall. |
 | How do you know the label was flipped? | Group means for age, thalach, oldpeak and ca, the angina split, and class counts matching the UCI originals. |
 | How did you avoid overfitting the threshold? | I validated it on CV of the 242 training patients only, so test labels never influenced it. The test set is reported afterwards. |
-| Is the model overfitting? | Yes, somewhat: 100% training vs about 83% CV accuracy. A shallower forest or calibration is the next step. |
+| Is the model overfitting? | Yes, somewhat: 100% training vs about 83% CV accuracy. A shallower forest is the next step. |
+| Are the probabilities trustworthy? | Roughly: in CV, predicted and observed rates differ by about 4 points on average. I compared Platt and isotonic calibration on training-split CV and neither helped enough to justify moving the threshold. |
+| How does it explain a prediction? | It follows each tree's path and credits each split's change in probability to its feature. The contributions add up exactly to the prediction, and a test checks that. |
 | How would you make it production-grade? | External validation, calibration, monitoring for drift, authentication and rate limits, audit logging, regulatory review. |
 | Why pin scikit-learn? | The pickled model fails to load on 1.10. Pinning guarantees the served model is the evaluated one. |
 | How does the API handle bad input? | Strict Pydantic schema: types, ranges, no extra fields, finite numbers only. Errors come back as clear 422s. |

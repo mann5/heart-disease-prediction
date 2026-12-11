@@ -29,13 +29,14 @@ comparison of four classifiers. I then turned the best model into a deployable A
 
 ## Features
 
-- `POST /predict`: disease probability, 0/1 prediction and a Low / Medium / High risk category
-- `GET /model-info`: model type, parameters, features, risk bands and verified evaluation metrics
+- `POST /predict`: disease probability, 0/1 prediction, a Low / Medium / High risk category, and the five
+  features that moved this patient's estimate most (contributions add up exactly to the probability)
+- `GET /model-info`: model type, parameters, features, risk bands and verified evaluation metrics, including a calibration check
 - `GET /health`: liveness check used by Docker and Render
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
-- Web UI with example patients, a risk meter and readable error messages, on desktop and mobile
-- 40 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- Web UI with example patients, a risk meter, a "Why this result" chart and readable error messages, on desktop and mobile
+- 44 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
 - Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
   per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`)
 
@@ -104,6 +105,17 @@ curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" -
   "label": "Heart disease likely",
   "probability": 1.0,
   "risk_category": "High",
+  "explanation": {
+    "method": "Random Forest decision-path contributions (Saabas method)",
+    "base_value": 0.4498,
+    "top_factors": [
+      {"feature": "cp", "label": "Chest pain type", "value": 0, "contribution": 0.1126, "direction": "raises risk"},
+      {"feature": "oldpeak", "label": "ST depression (oldpeak)", "value": 2.4, "contribution": 0.0813, "direction": "raises risk"},
+      {"feature": "thalach", "label": "Max heart rate", "value": 132, "contribution": 0.0756, "direction": "raises risk"},
+      {"feature": "ca", "label": "Major vessels (ca)", "value": 2, "contribution": 0.0752, "direction": "raises risk"},
+      {"feature": "thal", "label": "Thalassemia (thal)", "value": 3, "contribution": 0.074, "direction": "raises risk"}
+    ]
+  },
   "disclaimer": "Educational project only. This is not a medical diagnosis; always consult a qualified healthcare professional."
 }
 ```
@@ -135,8 +147,15 @@ curl -X POST https://cardiorisk-api-kn3c.onrender.com/predict -H "Content-Type: 
 
 ### `GET /model-info` and `GET /health`
 
-`/model-info` returns the model parameters, decision threshold, test and cross-validation metrics from `models/model_metadata.json`.
-`/health` returns `{"status": "ok", "model_loaded": true, "api_version": "1.0.0"}`.
+Every prediction also returns an `explanation`: the starting point (`base_value`, the average disease
+probability in the training data) and the five features that moved this patient's estimate the most.
+`base_value` plus the contributions of all 13 features equals `probability` exactly. The method follows
+each tree's decision path and credits every split's change in probability to the feature it used (the
+Saabas method, as in the `treeinterpreter` package). It explains what the model did, not what causes disease.
+
+`/model-info` returns the model parameters, decision threshold, test and cross-validation metrics and a
+calibration check, all from `models/model_metadata.json`.
+`/health` returns `{"status": "ok", "model_loaded": true, "api_version": "1.1.0"}`.
 
 ## Model performance
 
@@ -173,7 +192,11 @@ Cross-validated trade-off for different thresholds:
 - **Tiny, old, single-site data**: 303 patients from Cleveland (1988), 68% male. Recall is lower for men (0.73)
   than women (0.79) in cross-validation at the 0.5 threshold.
 - **Overfits**: 100% training accuracy versus 83% cross-validated, so results on new data will be less stable.
-- **Not calibrated**: scores of 0% or 100% are common, so treat the probability as a ranking, not a true risk.
+- **Calibration is only roughly checked.** In 5-fold CV on the training patients, predicted and observed
+  disease rates differ by about 4 points on average (expected calibration error 0.038), and the model slightly
+  under-states risk between 60% and 80%. The 61-patient test set is too small to confirm this (ECE 0.093,
+  with 5 to 21 patients per bin). About 1 in 6 patients get a score at or below 2% or at or above 98%,
+  so read extreme scores as "very likely / very unlikely", not exact risks.
 - **Not a medical device.** It is a learning and portfolio project. See [MODEL_CARD.md](MODEL_CARD.md).
 
 ### Label direction (important)
@@ -205,6 +228,8 @@ thalassemia (0.107), cholesterol (0.088).
 
 ![ROC curves](reports/figures/roc_curves.png)
 
+![Calibration curve](reports/figures/calibration_curve.png)
+
 To re-run the original pipeline (EDA, training, plots): `python src/train.py`. The full walkthrough is in
 `notebooks/Heart_Disease_Prediction.ipynb` and the report in `docs/`.
 
@@ -216,9 +241,11 @@ heart-disease-prediction/
 │   ├── main.py               # routes: /, /predict, /model-info, /health
 │   ├── schemas.py            # Pydantic request/response models
 │   ├── model.py              # model loading, prediction, risk bands
+│   ├── explain.py            # per-prediction feature contributions
 │   └── static/               # index.html, style.css, script.js
 ├── tests/                    # pytest suite (model, validation, API)
-├── scripts/evaluate_model.py # recomputes metrics → models/model_metadata.json
+├── scripts/evaluate_model.py # recomputes metrics and calibration → models/model_metadata.json
+├── scripts/plot_calibration.py # draws reports/figures/calibration_curve.png
 ├── models/                   # random_forest.joblib (+ original LR and scaler), metadata
 ├── src/                      # original ML pipeline (EDA, training, evaluation)
 ├── data/heart.csv            # UCI Heart Disease dataset, Kaggle copy (303 × 14)

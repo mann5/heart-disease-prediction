@@ -103,6 +103,93 @@
       }
     }
   },
+  "calibration": {
+    "data": "5-fold CV on the 242 training patients only (no test labels)",
+    "bins": 5,
+    "methods_compared": {
+      "none": {
+        "brier_score": 0.1361,
+        "ece": 0.0382,
+        "roc_auc": 0.8866
+      },
+      "sigmoid": {
+        "brier_score": 0.1315,
+        "ece": 0.0323,
+        "roc_auc": 0.8919
+      },
+      "isotonic": {
+        "brier_score": 0.1364,
+        "ece": 0.0392,
+        "roc_auc": 0.8824
+      }
+    },
+    "served_model": "uncalibrated Random Forest",
+    "reliability_train_cv": [
+      {
+        "bin": "0.0-0.2",
+        "patients": 66,
+        "mean_predicted": 0.088,
+        "observed_rate": 0.076
+      },
+      {
+        "bin": "0.2-0.4",
+        "patients": 57,
+        "mean_predicted": 0.286,
+        "observed_rate": 0.281
+      },
+      {
+        "bin": "0.4-0.6",
+        "patients": 37,
+        "mean_predicted": 0.504,
+        "observed_rate": 0.432
+      },
+      {
+        "bin": "0.6-0.8",
+        "patients": 32,
+        "mean_predicted": 0.69,
+        "observed_rate": 0.812
+      },
+      {
+        "bin": "0.8-1.0",
+        "patients": 50,
+        "mean_predicted": 0.907,
+        "observed_rate": 0.94
+      }
+    ],
+    "reliability_test": [
+      {
+        "bin": "0.0-0.2",
+        "patients": 15,
+        "mean_predicted": 0.103,
+        "observed_rate": 0.067
+      },
+      {
+        "bin": "0.2-0.4",
+        "patients": 21,
+        "mean_predicted": 0.289,
+        "observed_rate": 0.333
+      },
+      {
+        "bin": "0.4-0.6",
+        "patients": 8,
+        "mean_predicted": 0.491,
+        "observed_rate": 0.375
+      },
+      {
+        "bin": "0.6-0.8",
+        "patients": 7,
+        "mean_predicted": 0.671,
+        "observed_rate": 1.0
+      },
+      {
+        "bin": "0.8-1.0",
+        "patients": 10,
+        "mean_predicted": 0.902,
+        "observed_rate": 1.0
+      }
+    ],
+    "test_ece": 0.093
+  },
   "original_report_metrics": {
     "positive_class": "target == 1, threshold 0.5",
     "precision": 0.7805,

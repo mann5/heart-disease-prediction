@@ -51,7 +51,34 @@ function showResult(r) {
   document.getElementById("label").textContent = r.label;
   document.getElementById("advice").textContent = ADVICE[r.risk_category];
   document.getElementById("disclaimer").textContent = r.disclaimer;
+  showFactors(r.explanation, r.probability);
   if (window.innerWidth < 860) document.getElementById("result").scrollIntoView({ behavior: "smooth" });
+}
+
+// Diverging bars: red = pushed the estimate up, green = pulled it down.
+function showFactors(ex, probability) {
+  document.getElementById("why-base").textContent =
+    `Starting point: ${(ex.base_value * 100).toFixed(0)}% (the average across training patients).`;
+  // The 13 contributions add up to the probability, so the rest is everything not shown.
+  const rest = probability - ex.base_value - ex.top_factors.reduce((sum, f) => sum + f.contribution, 0);
+  const rows = [...ex.top_factors, { label: `Other ${13 - ex.top_factors.length} features`, contribution: rest, other: true }];
+  const maxAbs = Math.max(...rows.map((f) => Math.abs(f.contribution)), 0.01);
+  document.getElementById("factors").replaceChildren(
+    ...rows.map((f) => {
+      const up = f.contribution > 0;
+      const li = el("li", undefined, f.other ? "factor other" : "factor");
+      const name = el("span", f.label, "name");
+      if (!f.other) name.append(el("small", `= ${f.value}`));
+      const track = el("span", undefined, "track");
+      const bar = el("span", undefined, `bar ${up ? "up" : "down"}`);
+      bar.style.width = `${(Math.abs(f.contribution) / maxAbs) * 50}%`;
+      track.append(bar);
+      const pts = el("span", `${up ? "+" : "−"}${Math.abs(f.contribution * 100).toFixed(1)}`, `pts ${up ? "up" : "down"}`);
+      li.title = `${f.label} ${up ? "raises" : "lowers"} risk`;
+      li.append(name, track, pts);
+      return li;
+    })
+  );
 }
 
 function resetResult() {
