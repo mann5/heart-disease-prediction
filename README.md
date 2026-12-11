@@ -10,9 +10,10 @@ A Random Forest trained on the UCI Heart Disease dataset is served through a **F
 **Pydantic** validation, a responsive **HTML/CSS/JavaScript** frontend, **pytest** tests and a **Docker** image
 ready for free deployment on **Render**.
 
-> **Live demo:** _coming soon (Render)_
+> **Live demo:** [cardiorisk-api-kn3c.onrender.com](https://cardiorisk-api-kn3c.onrender.com) · [API docs](https://cardiorisk-api-kn3c.onrender.com/docs) · [Model info](https://cardiorisk-api-kn3c.onrender.com/model-info)
+> (free Render instance: the first request after 15 idle minutes can take about a minute to wake up)
 >
-> [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/mann5/heart-disease-prediction)
+> Deploy your own copy: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/mann5/heart-disease-prediction)
 
 ![CardioRisk web app](docs/screenshots/app-desktop.png)
 
@@ -116,6 +117,12 @@ curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" -
 Invalid input returns **422** with the field and the reason, for example
 `{"loc": ["body", "age"], "msg": "Input should be less than or equal to 100"}`.
 
+Try it against the live deployment:
+
+```bash
+curl -X POST https://cardiorisk-api-kn3c.onrender.com/predict -H "Content-Type: application/json" -d '{"age": 60, "sex": 1, "cp": 0, "trestbps": 130, "chol": 206, "fbs": 0, "restecg": 0, "thalach": 132, "exang": 1, "oldpeak": 2.4, "slope": 1, "ca": 2, "thal": 3}'
+```
+
 ### `GET /model-info` and `GET /health`
 
 `/model-info` returns the model parameters and the metrics in `models/model_metadata.json`.
@@ -194,6 +201,8 @@ heart-disease-prediction/
 ```
 
 ## Deploying to Render (free)
+
+The live app runs at <https://cardiorisk-api-kn3c.onrender.com> on Render's free plan (Docker, Singapore region).
 
 1. Click **Deploy to Render** above (or in Render choose **New → Blueprint** and pick this repo) and sign in with GitHub.
 2. Render reads `render.yaml` and creates a free Docker web service (`cardiorisk-api`, Singapore region,
