@@ -36,7 +36,7 @@ comparison of four classifiers. I then turned the best model into a deployable A
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
 - Web UI with example patients, a risk meter, a "Why this result" chart and readable error messages, on desktop and mobile
-- 44 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- 53 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
 - Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
   per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`)
 
@@ -172,6 +172,11 @@ threshold trades a little precision for more recall; on cross-validation of the 
 | Accuracy | 0.7869 | 0.8317 |
 | F1 | 0.7547 | 0.8198 |
 | Brier score | 0.1292 | – |
+
+The Brier score (lower is better) checks calibration and separation together. On training-only CV it is 0.136,
+with a skill score of 0.45 over always guessing the base rate. Its breakdown (reliability 0.005, resolution
+0.116, uncertainty 0.248) is in [MODEL_CARD.md](MODEL_CARD.md). The original project chose this model by its
+test ROC-AUC, so the 0.913 is slightly optimistic.
 
 Cross-validated trade-off for different thresholds:
 

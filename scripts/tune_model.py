@@ -11,6 +11,10 @@ What it does
 3. Selection with rules fixed in advance (see SELECTION RULES below).
 4. Threshold sweep for the selected model, again on training-only CV.
 
+Validation columns include the raw Brier score and its binned decomposition (10 bins, see
+brier_decomposition in evaluate_model.py): brier_reliability (calibration part, lower is better),
+brier_resolution (separation part, higher is better) and brier_skill_score.
+
 Outputs go to reports/tuning/. Run from the project root (takes several minutes):
     python scripts/tune_model.py
 """
@@ -30,6 +34,7 @@ from sklearn.model_selection import RepeatedStratifiedKFold, train_test_split
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app.model import DECISION_THRESHOLD, DISEASE_CLASS, FEATURES  # noqa: E402
+from scripts.evaluate_model import brier_decomposition, ece  # noqa: E402  (shared metric code)
 
 OUT_DIR = ROOT / "reports" / "tuning"
 SEED = 42
@@ -50,14 +55,6 @@ GRID = {
     "min_samples_split": [2, 5, 10, 20],
     "n_estimators": [100, 300, 500],
 }
-
-
-def ece(y_true, proba, bins=5):
-    """Expected calibration error with equal-width bins (same method as evaluate_model.py)."""
-    y_true, proba = np.asarray(y_true), np.asarray(proba)
-    idx = np.minimum((proba * bins).astype(int), bins - 1)
-    return float(sum(abs(proba[idx == b].mean() - y_true[idx == b].mean()) * (idx == b).mean()
-                     for b in range(bins) if (idx == b).any()))
 
 
 def at_threshold(y_true, proba, t):
@@ -89,8 +86,13 @@ def evaluate(params, X, y, folds):
 
     # Validation metrics come from the out-of-fold probabilities of each repeat (every
     # training patient predicted once by a model that never saw them), then averaged.
-    val_rows = [{"auc": roc_auc_score(y_d, p), "brier": brier_score_loss(y_d, p), "ece": ece(y_d, p),
-                 **at_threshold(y_d, p, DECISION_THRESHOLD)} for p in oof]
+    val_rows = []
+    for p in oof:
+        dec = brier_decomposition(y_d, p)
+        val_rows.append({"auc": roc_auc_score(y_d, p), "brier": brier_score_loss(y_d, p), "ece": ece(y_d, p),
+                         "brier_reliability": dec["reliability"], "brier_resolution": dec["resolution"],
+                         "brier_skill_score": dec["brier_skill_score"],
+                         **at_threshold(y_d, p, DECISION_THRESHOLD)})
     tr, va = pd.DataFrame(train_rows).mean(), pd.DataFrame(val_rows).mean()
     row = {**{k: params[k] for k in BASELINE}, "avg_leaves": np.mean(leaves)}
     row |= {f"train_{k}": v for k, v in tr.items()} | {f"val_{k}": v for k, v in va.items()}

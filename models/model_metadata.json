@@ -1,6 +1,6 @@
 {
   "model_name": "Random Forest",
-  "evaluated_on": "2026-12-11",
+  "evaluated_on": "2026-12-12",
   "sklearn_version": "1.9.1",
   "decision_threshold": 0.4,
   "metrics": {
@@ -110,17 +110,20 @@
       "none": {
         "brier_score": 0.1361,
         "ece": 0.0382,
-        "roc_auc": 0.8866
+        "roc_auc": 0.8866,
+        "brier_skill_score": 0.451
       },
       "sigmoid": {
         "brier_score": 0.1315,
         "ece": 0.0323,
-        "roc_auc": 0.8919
+        "roc_auc": 0.8919,
+        "brier_skill_score": 0.4697
       },
       "isotonic": {
         "brier_score": 0.1364,
         "ece": 0.0392,
-        "roc_auc": 0.8824
+        "roc_auc": 0.8824,
+        "brier_skill_score": 0.4497
       }
     },
     "served_model": "uncalibrated Random Forest",
@@ -188,7 +191,29 @@
         "observed_rate": 1.0
       }
     ],
-    "test_ece": 0.093
+    "test_ece": 0.093,
+    "brier": {
+      "definition": "brier_score = mean((p - y)^2), exact. reliability - resolution + uncertainty + binning_remainder = brier_score, from equal-width probability bins.",
+      "bins": 10,
+      "selection_data": "5-fold CV on the 242 training patients only (no test labels)",
+      "train_cv": {
+        "brier_score": 0.1361,
+        "reliability": 0.0049,
+        "resolution": 0.1155,
+        "uncertainty": 0.2479,
+        "binning_remainder": -0.0013,
+        "brier_skill_score": 0.451
+      },
+      "test_report_only": {
+        "brier_score": 0.1292,
+        "reliability": 0.0274,
+        "resolution": 0.1432,
+        "uncertainty": 0.2483,
+        "binning_remainder": -0.0033,
+        "brier_skill_score": 0.4798
+      },
+      "test_note": "61 hold-out patients; reported only, never used to choose a model, threshold or calibration"
+    }
   },
   "original_report_metrics": {
     "positive_class": "target == 1, threshold 0.5",

@@ -68,6 +68,18 @@ Test confusion matrix at threshold 0.40 (rows = actual, columns = predicted):
 
 Risk bands on the test set: Low = 28 healthy / 8 disease, Medium = 5 / 8, High = 0 / 12.
 
+**How to read the CV column.** The "5-fold CV (303)" column uses all patients, including the 61 test
+patients. It is reported for comparison only and is never used to choose anything. Choices are made on
+CV of the 242 training patients alone, where accuracy at 0.40 is about 80% rather than 83%.
+
+**Historical test-set selection (original project).** The original pipeline (`src/train.py`) trained four
+models and picked the Random Forest because it had the highest ROC-AUC *on the test set*. Choosing a model
+by its test score makes that same test score optimistic, so treat the 0.913 test ROC-AUC as a slightly
+favourable estimate. Training-only CV puts the forest at about 0.89–0.90. Everything added since (the threshold,
+the calibration check, the overfitting study and the Brier score breakdown) uses training-only CV for its
+decisions, and the test set is only reported. The original model choice was not redone, because that
+would mean retraining.
+
 ### Decision threshold
 
 The original model used 0.5. **Selection (leakage-free):** 5-fold CV on the 242 training patients only, no
@@ -152,6 +164,52 @@ the same picture, so 0.40 is unchanged. The test set was never used to make this
 Note that the "83% cross-validated accuracy" quoted elsewhere comes from CV on all 303 patients, which
 includes the test patients. On the 242 training patients alone it is about 80%.
 
+### Brier score and its decomposition
+
+The **Brier score** is the mean squared difference between the predicted disease probability and what
+happened (1 = disease, 0 = healthy). Lower is better: 0 is perfect, and always predicting the base rate
+scores the "uncertainty" below. It rewards **both** good calibration and good separation, so it is **not a
+pure calibration metric**. ECE (calibration only) and ROC-AUC (ranking only) cover the two halves separately.
+
+The raw score is exact. To see where it comes from, `brier_decomposition()` in `scripts/evaluate_model.py`
+splits it with Murphy's decomposition, using **10 equal-width probability bins** (0–0.1, …, 0.9–1.0):
+
+- **Reliability** = Σ (share of patients in bin) × (mean prediction − observed disease rate)². This is the
+  calibration part. Lower is better.
+- **Resolution** = Σ (share in bin) × (observed rate in bin − overall rate)². This measures how well the model
+  sorts patients into groups with different real risk. Higher is better, and it is what moves with ROC-AUC.
+- **Uncertainty** = overall rate × (1 − overall rate). It is fixed by the data, and no model changes it.
+- **Binning remainder** = Brier − (reliability − resolution + uncertainty). The identity is exact only if every
+  prediction in a bin is identical. Here they vary within each bin, so a small remainder is left over. It is
+  reported, never hidden, and it shrinks with narrower bins.
+- **Brier skill score** = 1 − Brier / uncertainty: 0 means no better than always guessing the base rate,
+  and 1 means perfect.
+
+| Served model | Brier | Reliability | Resolution | Uncertainty | Remainder | Skill score |
+|---|---|---|---|---|---|---|
+| 5-fold CV, 242 training patients (used for decisions) | 0.136 | 0.005 | 0.116 | 0.248 | −0.001 | 0.45 |
+| Hold-out test, 61 patients (reported only) | 0.129 | 0.027 | 0.143 | 0.248 | −0.003 | 0.48 |
+
+In plain words, almost all of the model's Brier error is the part it can't separate (0.248 − 0.116), and only
+0.005 comes from miscalibration. That fits the ECE of 0.038. On the test set, reliability looks worse (0.027),
+but with 61 patients spread over 10 bins most bins hold only a handful of patients, so that figure is
+noisy.
+
+The overfitting study (`reports/tuning/`) reports the same breakdown for every configuration (10x5 CV on
+training patients, averaged over repeats):
+
+| Configuration | Brier | Reliability | Resolution | Skill score | ECE (5 bins) |
+|---|---|---|---|---|---|
+| v1.1.0 (depth 10, leaf 1, 100 trees) | 0.131 | 0.005 | 0.122 | 0.472 | 0.039 |
+| leaf 4, 300 trees | 0.128 | 0.009 | 0.128 | 0.485 | 0.064 |
+| depth 6, leaf 8, 500 trees | 0.131 | 0.014 | 0.131 | 0.473 | 0.082 |
+| depth 3, leaf 12, 100 trees | 0.136 | 0.017 | 0.128 | 0.450 | 0.099 |
+
+Regularising trades calibration for separation. For leaf 4 the trade is slightly positive overall (skill
+0.485 vs 0.472, a difference about the size of the CV noise), while for the most regularised models
+reliability grows faster than resolution. The model was kept because users see the probability itself,
+and its calibration error would rise by about two thirds (ECE 0.039 → 0.064).
+
 ### Per-prediction explanations
 
 `POST /predict` returns the five features that moved each estimate most, computed by following every
@@ -170,6 +228,8 @@ can depend on split order, and the explanation describes the model's behaviour, 
   (CV ROC-AUC standard deviation ≈ 0.045).
 - **Overfitting.** `max_depth=10` reaches 100% training accuracy against about 80% cross-validated on the training
   patients. Regularised forests close the gap but give less reliable probabilities (see "Overfitting study").
+- **Test ROC-AUC is slightly optimistic.** The original project chose the Random Forest by its test score
+  (see "Historical test-set selection").
 - **Calibration is only roughly checked.** In 5-fold CV on the training patients, predicted and observed
   disease rates differ by about 4 points on average (expected calibration error 0.038), and the model slightly
   under-states risk between 60% and 80%. The 61-patient test set is too small to confirm this (ECE 0.093,

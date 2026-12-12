@@ -60,7 +60,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## 2-minute version
 "I built CardioRisk, a live web API that estimates heart disease risk. It started as my internship project,
 where a Random Forest reached 0.90 ROC-AUC in cross-validation. I wrapped it in FastAPI with Pydantic
-validation, a responsive frontend, 44 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
+validation, a responsive frontend, 53 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
 I discovered the dataset's label was inverted and fixed it with evidence, and I moved the decision threshold to
 improve recall, validated on the training data only so the test set stayed untouched. I'm also clear that it still misses disease cases,
 about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning project, not a medical tool."
@@ -73,6 +73,8 @@ about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning p
 | How do you know the label was flipped? | Group means for age, thalach, oldpeak and ca, the angina split, and class counts matching the UCI originals. |
 | How did you avoid overfitting the threshold? | I validated it on CV of the 242 training patients only, so test labels never influenced it. The test set is reported afterwards. |
 | Is the model overfitting? | Yes: 100% training vs about 80% CV accuracy on the training patients. I tested 504 regularised settings on training-only CV. They closed the gap and gained about 0.01 AUC, but decisions barely changed and calibration error more than doubled, so I kept the original model. |
+| What does the Brier score tell you that ROC-AUC doesn't? | ROC-AUC only checks ranking. The Brier score checks the probabilities themselves. Its decomposition shows my model's error is almost all limited separation (resolution 0.116 out of an uncertainty of 0.248), with very little miscalibration (reliability 0.005). It isn't a pure calibration metric. |
+| Any leakage you found? | Yes, in the original project: it picked the Random Forest by test ROC-AUC, so 0.913 is slightly optimistic. Everything I added since chooses using training-only CV. |
 | Why not just pick the model with the smallest gap? | The gap is a symptom, not the goal. What users see is the probability, so I required validation AUC, recall and calibration to hold up too, and I fixed that rule before looking at the results. |
 | Are the probabilities trustworthy? | Roughly: in CV, predicted and observed rates differ by about 4 points on average. I compared Platt and isotonic calibration on training-split CV and neither helped enough to justify moving the threshold. |
 | How does it explain a prediction? | It follows each tree's path and credits each split's change in probability to its feature. The contributions add up exactly to the prediction, and a test checks that. |

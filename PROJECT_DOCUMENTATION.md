@@ -80,7 +80,13 @@ The served model is the saved file, unchanged. The script reloads it and writes 
 - 5-fold cross-validated, out-of-fold predictions for all 303 patients, with a threshold sweep;
 - a calibration check: Brier score and expected calibration error for no calibration, Platt scaling and
   isotonic regression, compared on 5-fold CV of the training split only, plus reliability tables;
+- the Brier score with its binned decomposition (reliability, resolution, uncertainty, binning remainder,
+  skill score; 10 equal-width bins) for training-only CV and, reported only, the test set
+  (`calibration.brier` in the metadata, also returned by `GET /model-info`);
 - training accuracy (an overfitting check), top features, and the dataset's SHA-256 hash.
+
+Note: the original `src/train.py` picked the Random Forest by test ROC-AUC, which makes that test score
+slightly optimistic. All later decisions use training-only CV (see MODEL_CARD.md, "Historical test-set selection").
 
 | Metric (disease = positive) | Test (61) | 5-fold CV (303) |
 |---|---|---|
@@ -205,7 +211,7 @@ The web interface.
 
 ## 7. Testing
 
-`pytest` runs 44 tests in about 20 seconds:
+`pytest` runs 53 tests in about 25 seconds:
 
 | Area | What is checked |
 |---|---|
@@ -213,6 +219,7 @@ The web interface.
 | Model | Risk-band boundaries, feature order, label direction (clinical sanity check), the known example patient, reproduction of the recorded ROC-AUC |
 | Validation | Missing, unknown, out-of-range and wrong-type fields; strict typing; NaN/Infinity return 422, not 500 |
 | API | Rate limit returns 429 with `Retry-After` and leaves other endpoints alone; `/health`, `/model-info`, `/predict` shape and determinism, all 303 dataset rows accepted, a real patient in each band, label consistent with threshold |
+| Brier score | Raw score equals scikit-learn's; reliability − resolution + uncertainty + remainder equals the score; zero remainder when bins hold one value; perfect forecast; base-rate forecast has zero skill; metadata matches a fresh training-only CV recomputation; `/model-info` adds the fields without changing old ones |
 | Web | Frontend and static files served, OpenAPI paths, security headers present (and absent on `/docs`) |
 
 CI (GitHub Actions) runs the tests on Python 3.12, builds the Docker image and smoke-tests `/health` and

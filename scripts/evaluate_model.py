@@ -43,20 +43,76 @@ def scores(y_true, proba, threshold):
     }
 
 
+def _bins(proba, bins):
+    """Equal-width bin index (0 .. bins-1) for each probability; 1.0 goes in the top bin."""
+    return np.minimum((np.asarray(proba) * bins).astype(int), bins - 1)
+
+
+def ece(y_true, proba, bins=5):
+    """Expected calibration error: average |mean predicted - observed rate| over equal-width bins,
+    weighted by the share of patients in each bin."""
+    y_true, proba = np.asarray(y_true), np.asarray(proba)
+    idx = _bins(proba, bins)
+    return float(sum(abs(proba[idx == b].mean() - y_true[idx == b].mean()) * (idx == b).mean()
+                     for b in range(bins) if (idx == b).any()))
+
+
 def reliability(y_true, proba, bins=5):
     """Mean predicted vs observed disease rate in equal-width probability bins, plus ECE."""
     y_true, proba = np.asarray(y_true), np.asarray(proba)
-    idx = np.minimum((proba * bins).astype(int), bins - 1)
-    table, ece = [], 0.0
+    idx = _bins(proba, bins)
+    table = []
     for b in range(bins):
         mask = idx == b
         if not mask.any():
             continue
         pred, obs = float(proba[mask].mean()), float(y_true[mask].mean())
-        ece += abs(pred - obs) * mask.mean()
         table.append({"bin": f"{b / bins:.1f}-{(b + 1) / bins:.1f}", "patients": int(mask.sum()),
                       "mean_predicted": round(pred, 3), "observed_rate": round(obs, 3)})
-    return table, round(float(ece), 4)
+    return table, round(ece(y_true, proba, bins), 4)
+
+
+DECOMPOSITION_BINS = 10
+
+
+def brier_decomposition(y_true, proba, bins=DECOMPOSITION_BINS):
+    """Raw Brier score plus its binned Murphy decomposition.
+
+    brier_score is exact: mean((probability - outcome)^2), the same as sklearn's brier_score_loss.
+    The decomposition groups predictions into `bins` equal-width bins and computes
+        reliability  = sum_k w_k (mean predicted_k - observed rate_k)^2   (calibration error, lower is better)
+        resolution   = sum_k w_k (observed rate_k - overall rate)^2       (separation, higher is better)
+        uncertainty  = overall rate * (1 - overall rate)                  (set by the data, not the model)
+    where w_k is the share of patients in bin k. Because predictions inside a bin are not all equal,
+        brier_score = reliability - resolution + uncertainty + binning_remainder
+    and binning_remainder is reported rather than hidden. It shrinks as bins get narrower.
+    brier_skill_score = 1 - brier_score / uncertainty: 0 means no better than always predicting the
+    overall rate, 1 means perfect.
+    """
+    y_true, proba = np.asarray(y_true, dtype=float), np.asarray(proba, dtype=float)
+    base_rate = y_true.mean()
+    idx = _bins(proba, bins)
+    rel = res = 0.0
+    for b in range(bins):
+        mask = idx == b
+        if mask.any():
+            w = mask.mean()
+            rel += w * (proba[mask].mean() - y_true[mask].mean()) ** 2
+            res += w * (y_true[mask].mean() - base_rate) ** 2
+    brier = float(np.mean((proba - y_true) ** 2))
+    unc = float(base_rate * (1 - base_rate))
+    return {
+        "brier_score": brier,
+        "reliability": float(rel),
+        "resolution": float(res),
+        "uncertainty": unc,
+        "binning_remainder": brier - (float(rel) - float(res) + unc),
+        "brier_skill_score": 1 - brier / unc if unc > 0 else float("nan"),
+    }
+
+
+def rounded(d, digits=4):
+    return {k: round(v, digits) for k, v in d.items()}
 
 
 def calibrated_oof(model, X, y, cv, method, disease_col):
@@ -98,9 +154,10 @@ def main():
     calib = {}
     for name, p in [("none", oof_train)] + [
             (m, calibrated_oof(model, X_train, y_train, cv, m, disease_col)) for m in ("sigmoid", "isotonic")]:
-        _, ece = reliability(y_train_d, p)
-        calib[name] = {"brier_score": round(brier_score_loss(y_train_d, p), 4), "ece": ece,
-                       "roc_auc": round(roc_auc_score(y_train_d, p), 4)}
+        _, ece_value = reliability(y_train_d, p)
+        calib[name] = {"brier_score": round(brier_score_loss(y_train_d, p), 4), "ece": ece_value,
+                       "roc_auc": round(roc_auc_score(y_train_d, p), 4),
+                       "brier_skill_score": round(brier_decomposition(y_train_d, p)["brier_skill_score"], 4)}
     train_table, _ = reliability(y_train_d, oof_train)
     test_table, test_ece = reliability(y_true, proba)
 
@@ -141,6 +198,15 @@ def main():
             "reliability_train_cv": train_table,
             "reliability_test": test_table,
             "test_ece": test_ece,
+            "brier": {
+                "definition": "brier_score = mean((p - y)^2), exact. reliability - resolution + uncertainty"
+                              " + binning_remainder = brier_score, from equal-width probability bins.",
+                "bins": DECOMPOSITION_BINS,
+                "selection_data": "5-fold CV on the 242 training patients only (no test labels)",
+                "train_cv": rounded(brier_decomposition(y_train_d, oof_train)),
+                "test_report_only": rounded(brier_decomposition(y_true, proba)),
+                "test_note": "61 hold-out patients; reported only, never used to choose a model, threshold or calibration",
+            },
         },
         "original_report_metrics": {
             "positive_class": "target == 1, threshold 0.5",
