@@ -191,7 +191,9 @@ Cross-validated trade-off for different thresholds:
   A screening tool would need recall well above 90%.
 - **Tiny, old, single-site data**: 303 patients from Cleveland (1988), 68% male. Recall is lower for men (0.73)
   than women (0.79) in cross-validation at the 0.5 threshold.
-- **Overfits**: 100% training accuracy versus 83% cross-validated, so results on new data will be less stable.
+- **Overfits**: 100% training accuracy versus about 80% cross-validated on the training patients. A tuning study
+  of 504 settings found that regularised forests close the gap but make the probabilities less reliable, so the
+  model was kept (see [MODEL_CARD.md](MODEL_CARD.md), "Overfitting study").
 - **Calibration is only roughly checked.** In 5-fold CV on the training patients, predicted and observed
   disease rates differ by about 4 points on average (expected calibration error 0.038), and the model slightly
   under-states risk between 60% and 80%. The 61-patient test set is too small to confirm this (ECE 0.093,
@@ -246,6 +248,8 @@ heart-disease-prediction/
 ├── tests/                    # pytest suite (model, validation, API)
 ├── scripts/evaluate_model.py # recomputes metrics and calibration → models/model_metadata.json
 ├── scripts/plot_calibration.py # draws reports/figures/calibration_curve.png
+├── scripts/tune_model.py     # overfitting study: 504 RF settings, training-only CV → reports/tuning/
+├── scripts/plot_tuning.py    # draws reports/figures/overfitting_study.png
 ├── models/                   # random_forest.joblib (+ original LR and scaler), metadata
 ├── src/                      # original ML pipeline (EDA, training, evaluation)
 ├── data/heart.csv            # UCI Heart Disease dataset, Kaggle copy (303 × 14)

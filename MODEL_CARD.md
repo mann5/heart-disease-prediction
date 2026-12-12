@@ -118,6 +118,40 @@ which is within the noise of 242 patients, and would move every probability, the
 risk bands. So the served model stays uncalibrated, and the check is reported instead. On the
 hold-out test set the ECE is 0.093, driven by small bins: all 7 patients scored 60–80% had disease.
 
+### Overfitting study (v1.2.0 review, model kept)
+
+The forest reaches 100% training accuracy, so a tuning study checked whether a more regularised forest
+generalises better (`scripts/tune_model.py`, results in `reports/tuning/`, chart
+`reports/figures/overfitting_study.png`). It used only the 242 training patients: every setting was scored
+on the same 10 repeats of stratified 5-fold cross-validation, so the 61 test patients played no part.
+504 combinations of `max_depth` (3–None), `min_samples_leaf` (1–12), `min_samples_split` (2–20) and
+`n_estimators` (100–500) were compared with v1.1.0. Metrics at the 0.40 threshold:
+
+| Configuration | Leaves/tree | Train AUC | CV AUC | Gap | Train acc | CV acc | CV recall | CV precision | Brier | ECE |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **v1.1.0: depth 10, leaf 1, 100 trees (kept)** | 34 | 1.000 | 0.895 | 0.105 | 100% | 80.4% | 84.2% | 75.5% | 0.131 | **0.039** |
+| leaf 4, 300 trees | 17 | 0.983 | 0.904 | 0.079 | 92.8% | 80.8% | 84.9% | 75.8% | **0.128** | 0.064 |
+| depth 6, leaf 8, 500 trees (best CV AUC) | 10 | 0.961 | **0.907** | 0.054 | 87.4% | 80.2% | 85.7% | 74.5% | 0.131 | 0.082 |
+| depth 3, leaf 12, 100 trees (simplest) | 6 | 0.944 | 0.904 | **0.040** | 84.7% | 79.6% | 86.1% | 73.5% | 0.136 | 0.099 |
+
+Findings:
+
+- Regularising (bigger leaves, shallower trees) cuts the train–validation AUC gap from 0.105 to as low as 0.040,
+  and CV ROC-AUC rises by about 0.01 (better in roughly 40 of the 50 folds).
+- At the decision threshold, accuracy, recall and precision change by less than one percentage point, so the
+  yes/no decisions barely change.
+- Calibration gets clearly worse: bigger leaves average more patients and pull every probability toward 50%.
+  ECE rises from 0.039 to 0.06–0.10, against a repeat-to-repeat noise of about ±0.008.
+- The selection rule was fixed before the results were seen: within one standard error of the best CV AUC,
+  not below v1.1.0, choose the simplest model, and calibration must not get worse. The simplest model
+  (depth 3, leaf 12) fails that calibration check.
+
+**Decision:** v1.1.0 is kept. The API shows users a probability and a risk band, so trustworthy
+probabilities matter more than a 0.01 AUC gain that doesn't change decisions. The threshold re-check gave
+the same picture, so 0.40 is unchanged. The test set was never used to make this decision.
+Note that the "83% cross-validated accuracy" quoted elsewhere comes from CV on all 303 patients, which
+includes the test patients. On the 242 training patients alone it is about 80%.
+
 ### Per-prediction explanations
 
 `POST /predict` returns the five features that moved each estimate most, computed by following every
@@ -134,7 +168,8 @@ can depend on split order, and the explanation describes the model's behaviour, 
   sensitivity and prospective validation.
 - **Small data.** 303 patients from one hospital (Cleveland, 1988). Test-set metrics carry wide uncertainty
   (CV ROC-AUC standard deviation ≈ 0.045).
-- **Overfitting.** `max_depth=10` reaches 100% training accuracy against about 83% cross-validated.
+- **Overfitting.** `max_depth=10` reaches 100% training accuracy against about 80% cross-validated on the training
+  patients. Regularised forests close the gap but give less reliable probabilities (see "Overfitting study").
 - **Calibration is only roughly checked.** In 5-fold CV on the training patients, predicted and observed
   disease rates differ by about 4 points on average (expected calibration error 0.038), and the model slightly
   under-states risk between 60% and 80%. The 61-patient test set is too small to confirm this (ECE 0.093,
@@ -155,5 +190,6 @@ would need prospective validation, calibration on the target population, fairnes
 ```bash
 pip install -r requirements-dev.txt
 python scripts/evaluate_model.py   # rewrites models/model_metadata.json
+python scripts/tune_model.py       # optional, ~30 min: the overfitting study in reports/tuning/
 pytest
 ```

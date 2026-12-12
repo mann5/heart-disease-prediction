@@ -46,7 +46,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 4. Scroll to "Model transparency": the limitations are shown in the product itself.
 
 ## Slide 8 · Limitations and next steps (40 s)
-- Small, old, single-site, 68% male data; overfits (100% training accuracy); calibration only checked on small data.
+- Small, old, single-site, 68% male data; overfits (100% training accuracy; regularising it was tested and hurt calibration); calibration only checked on small data.
 - Done since: a calibration check (CV ECE 0.038; Platt scaling not worth it) and per-prediction explanations in the API and UI.
 - Next: external validation on the other UCI sites, a shallower forest, compare with exact SHAP, a shared rate-limit store.
 
@@ -72,7 +72,8 @@ about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning p
 | Why ROC-AUC rather than accuracy? | It is threshold-independent and handles class imbalance; I then picked the threshold separately for recall. |
 | How do you know the label was flipped? | Group means for age, thalach, oldpeak and ca, the angina split, and class counts matching the UCI originals. |
 | How did you avoid overfitting the threshold? | I validated it on CV of the 242 training patients only, so test labels never influenced it. The test set is reported afterwards. |
-| Is the model overfitting? | Yes, somewhat: 100% training vs about 83% CV accuracy. A shallower forest is the next step. |
+| Is the model overfitting? | Yes: 100% training vs about 80% CV accuracy on the training patients. I tested 504 regularised settings on training-only CV. They closed the gap and gained about 0.01 AUC, but decisions barely changed and calibration error more than doubled, so I kept the original model. |
+| Why not just pick the model with the smallest gap? | The gap is a symptom, not the goal. What users see is the probability, so I required validation AUC, recall and calibration to hold up too, and I fixed that rule before looking at the results. |
 | Are the probabilities trustworthy? | Roughly: in CV, predicted and observed rates differ by about 4 points on average. I compared Platt and isotonic calibration on training-split CV and neither helped enough to justify moving the threshold. |
 | How does it explain a prediction? | It follows each tree's path and credits each split's change in probability to its feature. The contributions add up exactly to the prediction, and a test checks that. |
 | How would you make it production-grade? | External validation, calibration, monitoring for drift, authentication and rate limits, audit logging, regulatory review. |

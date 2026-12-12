@@ -99,11 +99,21 @@ The served model is the saved file, unchanged. The script reloads it and writes 
 - **Risk bands** (from the original report): Low < 40%, Medium 40–70%, High ≥ 70%. The threshold equals the
   start of the Medium band, so the label and the band never contradict each other.
 
-### 3.5 Known limitations
+### 3.5 Overfitting study (v1.2.0 review)
+
+`scripts/tune_model.py` compared 504 Random Forest settings (`max_depth`, `min_samples_leaf`,
+`min_samples_split`, `n_estimators`) with the served model, using 10 repeats of stratified 5-fold CV on the
+242 training patients only. Regularised forests shrink the train–validation AUC gap (0.105 → 0.04–0.08) and
+gain about 0.01 CV AUC. However, decisions at the 0.40 threshold change by under one point, and calibration
+error more than doubles (ECE 0.039 → 0.06–0.10). The served model was therefore kept unchanged. The full
+table and reasoning are in [MODEL_CARD.md](MODEL_CARD.md), "Overfitting study", and the chart is
+`reports/figures/overfitting_study.png` (drawn by `scripts/plot_tuning.py`).
+
+### 3.6 Known limitations
 
 Recall is too low for real screening: 8 of 28 disease cases (about 2 in 7) are missed on the test set and
 about 1 in 6 in cross-validation. The data is small, old and from one site, the model overfits
-(100% training accuracy), calibration is only roughly checked (CV expected calibration error 0.038; the
+(100% training accuracy vs about 80% CV on the training patients; regularising it hurt calibration), calibration is only roughly checked (CV expected calibration error 0.038; the
 test set is too small to confirm it), and the patients are 68% male. Details are in
 [MODEL_CARD.md](MODEL_CARD.md).
 
@@ -238,8 +248,8 @@ a determined client can spoof; it stops casual abuse, not a targeted attack. Als
 
 ## 10. Future improvements
 
-1. A shallower forest to reduce overfitting. Calibration was checked: Platt scaling gave no meaningful gain
-   (see MODEL_CARD.md, "Calibration"), so recheck it after any retrain.
+1. Overfitting: a regularised forest was tested and rejected because it hurt calibration (section 3.5).
+   A next step could be a regularised forest plus Platt scaling, if explanations are adapted to the calibrated output.
 2. Validate on the other UCI sites (Hungary, Switzerland, VA Long Beach) for external validity.
 3. Compare the path-based explanations with exact TreeSHAP values (the `shap` package) on the dataset.
 4. A shared rate-limit store (for example Redis) if the app ever runs on several instances, plus request logging without personal data.
