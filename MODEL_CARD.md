@@ -47,17 +47,42 @@ value present in the training data.
 
 ## Evaluation
 
-Computed by `scripts/evaluate_model.py`, with heart disease as the positive class.
+Heart disease is the positive class and the threshold is 0.40 unless stated. Every number in this card is
+labelled with the patients it was measured on:
 
-| Metric | Hold-out test (61) | 5-fold CV, out-of-fold (303) |
+| Label | Patients | What it measures |
 |---|---|---|
-| ROC-AUC | 0.9129 | 0.9039 ± 0.0448 (per fold) |
-| Recall | 0.7143 | 0.8406 |
-| Precision | 0.8000 | 0.8000 |
-| Accuracy | 0.7869 | 0.8317 |
-| F1 | 0.7547 | 0.8198 |
-| Brier score | 0.1292 | – |
-| Training accuracy | 1.0000 | – |
+| **Train** | 242 training patients, scored by the model that learned them | How well the model fits data it has seen. Not a generalisation estimate |
+| **Train-CV** | 242 training patients, cross-validated | Each patient is scored by a model that did not see them. **The primary validation result** |
+| **303-CV** | All 303 patients, cross-validated | Includes the 61 test patients. **Not an independent estimate**; kept only for comparison with the original project |
+| **Test** | 61 held-out patients | Scored once. Not used for any decision added in this repository, but it did influence the original model choice (see "Model selection") |
+
+| Metric | Train-CV, 10×5-fold (primary) | Train-CV, single 5-fold | Test (61) |
+|---|---|---|---|
+| ROC-AUC, pooled out-of-fold | 0.895 | 0.887 | 0.913 |
+| ROC-AUC, mean of folds (SD) | 0.895 (SD 0.050, 50 folds) | 0.877 (SD 0.064, 5 folds) | – |
+| Recall | 0.842 | 0.809 | 0.714 |
+| Precision | 0.755 | 0.748 | 0.800 |
+| Accuracy | 0.804 | 0.789 | 0.787 |
+| F1 | 0.796 | 0.777 | 0.755 |
+| Brier score | 0.131 | 0.136 | 0.129 |
+
+Train accuracy is 1.000: the forest fits its training patients perfectly, which is why Train numbers are
+never used as performance estimates.
+
+How the columns are computed. **10×5-fold**: 10 repeats of stratified 5-fold CV, as in the overfitting
+study; metrics are computed on each repeat's out-of-fold predictions and averaged over the repeats
+(`reports/tuning/summary.json`, `baseline_v1_1_0`). **Single 5-fold**: one stratified 5-fold split, seed 42
+(`threshold_selection` and `calibration` in `models/model_metadata.json`). **Pooled out-of-fold ROC-AUC**
+scores all out-of-fold predictions together; **mean of folds** averages the ROC-AUC of each fold, and its
+standard deviation shows how much a single fold can vary. The two are close but not the same number. The
+single-run fold mean and SD were computed in the December 2026 audit with the same split and seed; no
+script in the repository writes them yet. **Test**: `metrics` in `models/model_metadata.json`.
+
+**303-CV, for comparison only** (`cross_validation` and `metrics.cv_roc_auc_*` in the metadata): pooled
+out-of-fold ROC-AUC 0.901; mean of folds 0.904 (SD 0.045, 5 folds); at 0.40, recall 0.841, precision 0.800,
+accuracy 0.832, F1 0.820. Its validation folds contain the 61 test patients, and the 0.40 threshold was first
+chosen from it, so it is not an independent validation estimate and is not this project's headline result.
 
 Test confusion matrix at threshold 0.40 (rows = actual, columns = predicted):
 
@@ -68,58 +93,63 @@ Test confusion matrix at threshold 0.40 (rows = actual, columns = predicted):
 
 Risk bands on the test set: Low = 28 healthy / 8 disease, Medium = 5 / 8, High = 0 / 12.
 
-**How to read the CV column.** The "5-fold CV (303)" column uses all patients, including the 61 test
-patients. It is reported for comparison only and is never used to choose anything. Choices are made on
-CV of the 242 training patients alone, where accuracy at 0.40 is about 80% rather than 83%.
+### Model selection
 
-**Historical test-set selection (original project).** The original pipeline (`src/train.py`) trained four
-models and picked the Random Forest because it had the highest ROC-AUC *on the test set*. Choosing a model
-by its test score makes that same test score optimistic, so treat the 0.913 test ROC-AUC as a slightly
-favourable estimate. Training-only CV puts the forest at about 0.89–0.90. Everything added since (the threshold,
-the calibration check, the overfitting study and the Brier score breakdown) uses training-only CV for its
-decisions, and the test set is only reported. The original model choice was not redone, because that
-would mean retraining.
+The original pipeline (`src/train.py`) trained four models and kept the Random Forest because it had the
+highest ROC-AUC **on the test set**. Choosing a model by its test score makes that score optimistic, so treat
+the 0.913 test ROC-AUC as a favourable estimate.
+
+Compared on Train-CV instead (the same 10×5 folds as the overfitting study, mean of folds, original model
+settings), the four models rank: Logistic Regression 0.896, Random Forest 0.895, neural network 0.873,
+decision tree 0.761. The forest beat Logistic Regression in 29 of the 50 folds. **The Random Forest is
+therefore not shown to be the best model: it is practically tied with Logistic Regression on this data** (no
+formal significance test was run). These four figures come from the December 2026 audit run with the project's split and seeds; no
+script in the repository reproduces them yet.
+
+Keeping the Random Forest is still a defensible project decision. It performs as well as the best alternative on
+Train-CV; this repository's goal is to deploy and document the model from the original project, not to
+re-select it; and the explanations, calibration check, overfitting study and tests are all built around it.
+Switching models would change every prediction without a demonstrated gain. The original model choice was
+not redone.
 
 ### Decision threshold
 
-The original model used 0.5. **Selection (leakage-free):** 5-fold CV on the 242 training patients only, no
-test labels involved:
+The API says "heart disease likely" at a probability of 0.40 or above; the original model used 0.5.
+
+**History.** 0.40 was first chosen from a threshold sweep on 303-CV, where it had the best accuracy and F1.
+That sweep included the test patients, so the original choice was not leakage-free. The threshold was later
+re-checked on Train-CV without test labels:
 
 | Threshold | Recall | Precision | F1 | Accuracy |
 |---|---|---|---|---|
-| 0.30 | 0.882 | 0.693 | 0.776 | 0.769 |
-| 0.35 | 0.864 | 0.736 | 0.795 | 0.798 |
-| **0.40** | **0.809** | **0.748** | **0.777** | **0.789** |
-| 0.45 | 0.800 | 0.759 | 0.779 | 0.793 |
-| 0.50 | 0.736 | 0.786 | 0.761 | 0.789 |
+| 0.30 | 0.903 | 0.681 | 0.776 | 0.764 |
+| 0.35 | 0.871 | 0.721 | 0.789 | 0.788 |
+| **0.40 (used)** | **0.842** | **0.755** | **0.796** | **0.804** |
+| 0.45 | 0.815 | 0.798 | 0.806 | 0.822 |
+| 0.50 | 0.768 | 0.826 | 0.796 | 0.821 |
 
-On training data alone, 0.40 raises recall by 7 points over 0.5 at the same accuracy. It is not the F1 optimum
-(0.35 is), but it was kept because it matches the Medium band, so the label and the band never disagree.
+(Train-CV, 10×5-fold, averaged over repeats; `reports/tuning/summary.json`.)
 
-**Reporting:** out-of-fold CV on all 303 patients (used only to estimate performance, since these folds include
-the test patients):
+On Train-CV, 0.40 is **not** the best cut-off by accuracy or F1: 0.45 is (accuracy 0.822 vs 0.804, F1 0.806
+vs 0.796). A single 5-fold run puts the F1 optimum at 0.35 instead, which shows how unstable the optimum is
+on 242 patients. 0.40 keeps more recall than 0.45 (0.842 vs 0.815).
 
-| Threshold | Recall | Precision | Accuracy |
-|---|---|---|---|
-| 0.30 | 0.899 | 0.685 | 0.766 |
-| 0.35 | 0.877 | 0.742 | 0.805 |
-| **0.40** | **0.841** | **0.800** | **0.832** |
-| 0.45 | 0.775 | 0.817 | 0.818 |
-| 0.50 | 0.739 | 0.823 | 0.809 |
+**Why 0.40 is kept.** It is a recall-first policy choice: missing a patient with disease is treated as worse
+than a false alarm, and 0.40 is the start of the Medium risk band, so the yes/no label and the band never
+disagree. It is not an objectively optimal threshold.
 
-On all 303 patients, 0.40 raises recall by 10 points over 0.5 for a 2-point precision cost. On the small test set it raises recall from 0.68 to 0.71
-(9 → 8 missed) and lowers accuracy from 0.84 to 0.79: with only 28 disease cases, one patient moves recall
-by 3.6 points, so the cross-validated figures are the more reliable guide.
+On the test set (reported only), 0.40 gives recall 0.714 and accuracy 0.787; 0.5 gives recall 0.679 and
+accuracy 0.836 (9 → 8 missed). With only 28 disease cases, one patient moves recall by 3.6 points.
 
-Top features by Gini importance: `cp` 0.158, `thalach` 0.119, `oldpeak` 0.113, `thal` 0.107, `chol` 0.088.
+Top features by Gini importance (from the training fit): `cp` 0.158, `thalach` 0.119, `oldpeak` 0.113, `thal` 0.107, `chol` 0.088.
 
 ### Calibration
 
 Calibration asks whether a predicted 30% really means about 30 in 100 such patients have disease.
-It was checked with 5-fold cross-validation on the 242 training patients only, so no test labels were used
+It was checked on Train-CV (single 5-fold run on the 242 training patients), so no test labels were used
 (`scripts/evaluate_model.py`, figure `reports/figures/calibration_curve.png`).
 
-| Method (5-fold CV, training split) | Brier score | Expected calibration error | ROC-AUC |
+| Method (Train-CV, single 5-fold) | Brier score | Expected calibration error | ROC-AUC |
 |---|---|---|---|
 | **None (served model)** | **0.136** | **0.038** | **0.887** |
 | Platt scaling (sigmoid) | 0.132 | 0.032 | 0.892 |
@@ -137,25 +167,26 @@ generalises better (`scripts/tune_model.py`, results in `reports/tuning/`, chart
 `reports/figures/overfitting_study.png`). It used only the 242 training patients: every setting was scored
 on the same 10 repeats of stratified 5-fold cross-validation, so the 61 test patients played no part.
 504 combinations of `max_depth` (3–None), `min_samples_leaf` (1–12), `min_samples_split` (2–20) and
-`n_estimators` (100–500) were compared with v1.1.0. Metrics at the 0.40 threshold:
+`n_estimators` (100–500) were compared with v1.1.0. Metrics at the 0.40 threshold (Train = scores on each
+fold's own training patients, so they show fit, not generalisation; Train-CV = 10×5-fold averages):
 
-| Configuration | Leaves/tree | Train AUC | CV AUC | Gap | Train acc | CV acc | CV recall | CV precision | Brier | ECE |
+| Configuration | Leaves/tree | Train AUC | Train-CV AUC | Gap | Train acc | Train-CV acc | Train-CV recall | Train-CV precision | Train-CV Brier | Train-CV ECE |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **v1.1.0: depth 10, leaf 1, 100 trees (kept)** | 34 | 1.000 | 0.895 | 0.105 | 100% | 80.4% | 84.2% | 75.5% | 0.131 | **0.039** |
 | leaf 4, 300 trees | 17 | 0.983 | 0.904 | 0.079 | 92.8% | 80.8% | 84.9% | 75.8% | **0.128** | 0.064 |
-| depth 6, leaf 8, 500 trees (best CV AUC) | 10 | 0.961 | **0.907** | 0.054 | 87.4% | 80.2% | 85.7% | 74.5% | 0.131 | 0.082 |
+| depth 6, leaf 8, 500 trees (best Train-CV AUC) | 10 | 0.961 | **0.907** | 0.054 | 87.4% | 80.2% | 85.7% | 74.5% | 0.131 | 0.082 |
 | depth 3, leaf 12, 100 trees (simplest) | 6 | 0.944 | 0.904 | **0.040** | 84.7% | 79.6% | 86.1% | 73.5% | 0.136 | 0.099 |
 
 Findings:
 
 - Regularising (bigger leaves, shallower trees) cuts the train–validation AUC gap from 0.105 to as low as 0.040,
-  and CV ROC-AUC rises by about 0.01 (better in roughly 40 of the 50 folds).
+  and Train-CV ROC-AUC rises by about 0.01 (better in roughly 40 of the 50 folds).
 - At the decision threshold, accuracy, recall and precision change by less than one percentage point, so the
   yes/no decisions barely change.
 - Calibration gets clearly worse: bigger leaves average more patients and pull every probability toward 50%.
   ECE rises from 0.039 to 0.06–0.10, against a repeat-to-repeat noise of about ±0.008.
 - The selection rule coded in `scripts/tune_model.py` was set before the grid was run: keep configurations
-  whose CV AUC is within one standard error (0.021) of the best and not below v1.1.0 on the same folds, then
+  whose Train-CV AUC is within one standard error (0.021) of the best and not below v1.1.0 on the same folds, then
   choose the simplest (fewest leaves per tree). The rule turned out to be loose: 500 of the 504 configurations
   passed it. It selected depth 3, leaf 12, 100 trees (`chosen` in `reports/tuning/summary.json`).
 - Calibration was not part of the coded rule. After reviewing the results, the rule's choice was overridden
@@ -196,7 +227,7 @@ splits it with Murphy's decomposition, using **10 equal-width probability bins**
 
 | Served model | Brier | Reliability | Resolution | Uncertainty | Remainder | Skill score |
 |---|---|---|---|---|---|---|
-| 5-fold CV, 242 training patients (used for decisions) | 0.136 | 0.005 | 0.116 | 0.248 | −0.001 | 0.45 |
+| Train-CV, single 5-fold, 242 training patients (used for decisions) | 0.136 | 0.005 | 0.116 | 0.248 | −0.001 | 0.45 |
 | Hold-out test, 61 patients (reported only) | 0.129 | 0.027 | 0.143 | 0.248 | −0.003 | 0.48 |
 
 In plain words, almost all of the model's Brier error is the part it can't separate (0.248 − 0.116), and only
@@ -229,29 +260,40 @@ can depend on split order, and the explanation describes the model's behaviour, 
 
 ## Limitations
 
-- **Recall is not good enough for screening.** On the hold-out test set (recall 0.71), 8 of 28 disease cases
-  (about 2 in 7) are missed, and all 8 fall in the Low band. In 5-fold cross-validation (recall 0.84) about 16%
-  (1 in 6) are missed. A real screening tool would need much higher
+- **Recall is not good enough for screening.** On the test set (recall 0.71), 8 of 28 disease cases
+  (about 2 in 7) are missed, and all 8 fall in the Low band. On Train-CV, recall is 0.81 (single 5-fold) to
+  0.84 (10×5 average), so about 1 in 5 to 1 in 6 disease cases are missed. A real screening tool would need much higher
   sensitivity and prospective validation.
-- **Small data.** 303 patients from one hospital (Cleveland, 1988). Test-set metrics carry wide uncertainty
-  (CV ROC-AUC standard deviation ≈ 0.045).
-- **Overfitting.** `max_depth=10` reaches 100% training accuracy against about 80% cross-validated on the training
-  patients. Regularised forests close the gap but give less reliable probabilities (see "Overfitting study").
-- **Test ROC-AUC is slightly optimistic.** The original project chose the Random Forest by its test score
-  (see "Historical test-set selection").
-- **Calibration is only roughly checked.** In 5-fold CV on the training patients, predicted and observed
+- **Small data.** 303 patients from one hospital (Cleveland, 1988). Test-set metrics carry wide uncertainty,
+  and Train-CV ROC-AUC varies a lot between folds: SD 0.050 across the 50 folds of 10×5 CV (range 0.78–0.99)
+  and SD 0.064 across a single 5-fold run (range 0.78–0.95). The often-quoted ±0.045 is the fold SD of
+  303-CV, which includes the test patients.
+- **Overfitting.** `max_depth=10` reaches 100% Train accuracy against about 80% Train-CV accuracy. Regularised forests close the gap but give less reliable probabilities (see "Overfitting study").
+- **Test ROC-AUC is optimistic, and the model choice is not established.** The original project chose the
+  Random Forest by its test score, and on Train-CV it is tied with Logistic Regression (see "Model selection").
+- **Calibration is only roughly checked.** On Train-CV (single 5-fold), predicted and observed
   disease rates differ by about 4 points on average (expected calibration error 0.038), and the model slightly
   under-states risk between 60% and 80%. The 61-patient test set is too small to confirm this (ECE 0.093,
-  with 5 to 21 patients per bin). About 1 in 6 patients get a score at or below 2% or at or above 98%,
-  so read extreme scores as "very likely / very unlikely", not exact risks.
-- **Population bias.** About 68% of patients are male. In cross-validation at the 0.5 threshold, recall was
-  0.73 for men and 0.79 for women (ROC-AUC 0.88 vs 0.92). Performance on other populations is unknown.
+  with 7 to 21 patients per bin). Scores at or below 2% or at or above 98% are much rarer for patients the
+  model has not seen: 3 of 61 on the test set (4.9%) and 15 of 242 out-of-fold on Train-CV (6.2%). The
+  earlier figure of "about 1 in 6" counted all 303 patients, including the 242 training patients, of whom
+  46 (19%) get such scores because the model has memorised them. Read extreme scores as "very likely /
+  very unlikely", not exact risks.
+- **Population bias.** About 68% of patients are male. On Train-CV (single 5-fold) at the 0.40 threshold:
+  men (165 patients, 89 with disease) recall 0.81 (72 of 89), specificity 0.70 (53 of 76), ROC-AUC 0.86;
+  women (77 patients, 21 with disease) recall 0.81 (17 of 21), specificity 0.88 (49 of 56), ROC-AUC 0.92.
+  Recall is similar; men receive more false alarms. With only 21 women with disease these figures are very
+  uncertain, and this is not a fairness assessment. Performance on other populations is unknown.
 - **Re-coded features.** The Kaggle encoding differs from the UCI documentation, so values from other
   sources must be mapped carefully.
 
 ## Ethical considerations
 
-Every prediction is returned with a disclaimer. The service stores no input data. A real clinical tool
+Every prediction is returned with a disclaimer. The application does not intentionally store patient inputs:
+each request is used for one prediction and is not written to a file or database. This is not an absolute
+privacy guarantee: the rate limiter keeps client IP addresses in memory (until the service restarts), uvicorn
+writes an access-log line per request (client address, method, path, status), and the hosting provider keeps
+its own request logs. A real clinical tool
 would need prospective validation, calibration on the target population, fairness analysis and regulatory approval.
 
 ## How to reproduce

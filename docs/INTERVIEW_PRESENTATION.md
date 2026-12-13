@@ -20,12 +20,17 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
   I corrected it in the API and documented it, rather than shipping clinically backwards predictions.
 
 ## Slide 4 · Model (60 s)
-- Compared Logistic Regression, Decision Tree, Random Forest and MLP. Random Forest won on ROC-AUC.
-- Metrics (disease = positive): ROC-AUC 0.913 on the test set, 0.904 ± 0.045 in 5-fold CV.
-- **Threshold choice:** moved from 0.5 to 0.40, checked with cross-validation on the training
-  split only (no test labels): recall 0.74 → 0.81 at the same accuracy. Across all 303 patients, CV recall is 0.84. In healthcare, a missed case costs more than a false alarm.
+- Compared Logistic Regression, Decision Tree, Random Forest and MLP. The original project picked the Random
+  Forest by **test** ROC-AUC. On training-only CV it ties with Logistic Regression (0.895 vs 0.896), so say
+  "tied", not "won", and explain why I kept it (next section of answers).
+- Metrics (disease = positive): ROC-AUC 0.895 on training-only CV (primary result) and 0.913 on the 61-patient
+  test set (optimistic, because the model was chosen by it).
+- **Threshold choice:** moved from 0.5 to 0.40. Be honest about the history: 0.40 was first chosen on CV over
+  all 303 patients, which included the test set. Re-checked on training-only CV, 0.45 has better accuracy and
+  F1, and 0.40 has better recall (0.84 vs 0.81). I kept 0.40 as a recall-first policy that matches the Medium band.
 - Be upfront about misses, and say which number you mean: 8 of 28 test patients with disease (about 2 in 7,
-  recall 0.71) and about 1 in 6 in cross-validation (recall 0.84). Either way, it is not a screening tool.
+  recall 0.71) and about 1 in 5 to 1 in 6 on training-only CV (recall 0.81 to 0.84). Either way, it is not a
+  screening tool.
 
 ## Slide 5 · Architecture (60 s)
 - Diagram: Browser → FastAPI (Pydantic validation) → Random Forest in memory → JSON.
@@ -33,7 +38,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 - Endpoints: `POST /predict`, `GET /model-info`, `GET /health`; Swagger docs at `/docs`.
 
 ## Slide 6 · Engineering quality (60 s)
-- 40 pytest tests: validation edge cases, label-direction sanity check, metric reproduction.
+- 53 pytest tests: validation edge cases, label-direction sanity check, metric reproduction, Brier score checks.
 - CI on GitHub Actions: tests, Docker build and a container smoke test.
 - Docker: slim, non-root image with a health check. Render deploys automatically only after CI passes.
 - Security: strict input types, CSP and other headers, no input echoed back in errors, per-IP rate limit (429).
@@ -59,24 +64,25 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 
 ## 2-minute version
 "I built CardioRisk, a live web API that estimates heart disease risk. It started as my internship project,
-where a Random Forest reached 0.90 ROC-AUC in cross-validation. I wrapped it in FastAPI with Pydantic
+where a Random Forest reached about 0.89 ROC-AUC on training-only cross-validation, level with Logistic Regression. I wrapped it in FastAPI with Pydantic
 validation, a responsive frontend, 53 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
-I discovered the dataset's label was inverted and fixed it with evidence, and I moved the decision threshold to
-improve recall, validated on the training data only so the test set stayed untouched. I'm also clear that it still misses disease cases,
-about 2 in 7 on my test set and 1 in 6 in cross-validation, so it's a learning project, not a medical tool."
+I discovered the dataset's label was inverted and fixed it with evidence, and I audited my own evaluation: I found
+the model and the first threshold had been chosen with test patients involved, and I re-reported everything on
+training-only cross-validation. I'm also clear that it still misses disease cases, about 2 in 7 on my test set
+and 1 in 5 to 1 in 6 on training-only CV, so it's a learning project, not a medical tool."
 
 ## Likely questions and short answers
 | Question | Answer |
 |---|---|
-| Why Random Forest? | Best ROC-AUC of the four models, needs no scaling, robust on small tabular data, and gives feature importances. |
+| Why Random Forest? | Honestly, it is not proven best: it was picked by test ROC-AUC, and on training-only CV it ties with Logistic Regression (0.895 vs 0.896). I kept it because it matches the best alternative, needs no scaling, handles small tabular data well, and the explanations, calibration check and tests are built around it. Switching would change every prediction for no demonstrated gain. |
 | Why ROC-AUC rather than accuracy? | It is threshold-independent and handles class imbalance; I then picked the threshold separately for recall. |
 | How do you know the label was flipped? | Group means for age, thalach, oldpeak and ca, the angina split, and class counts matching the UCI originals. |
-| How did you avoid overfitting the threshold? | I validated it on CV of the 242 training patients only, so test labels never influenced it. The test set is reported afterwards. |
-| Is the model overfitting? | Yes: 100% training vs about 80% CV accuracy on the training patients. I tested 504 regularised settings on training-only CV. They closed the gap and gained about 0.01 AUC, but decisions barely changed and calibration error more than doubled, so I kept the original model. |
+| How did you avoid overfitting the threshold? | At first I didn't fully: 0.40 was chosen from CV over all 303 patients, which included the test set. I re-checked it on CV of the 242 training patients only. There 0.45 has better accuracy and F1, and 0.40 better recall, so I kept 0.40 as a recall-first policy matching the Medium band, not as the optimum. |
+| Is the model overfitting? | Yes: 100% training accuracy vs about 80% on training-only CV. I tested 504 regularised settings on training-only CV. They closed the gap and gained about 0.01 AUC, but decisions barely changed and calibration error rose (ECE 0.039 to 0.06–0.10), so I kept the original model. |
 | What does the Brier score tell you that ROC-AUC doesn't? | ROC-AUC only checks ranking. The Brier score checks the probabilities themselves. Its decomposition shows my model's error is almost all limited separation (resolution 0.116 out of an uncertainty of 0.248), with very little miscalibration (reliability 0.005). It isn't a pure calibration metric. |
-| Any leakage you found? | Yes, in the original project: it picked the Random Forest by test ROC-AUC, so 0.913 is slightly optimistic. Everything I added since chooses using training-only CV. |
+| Any leakage you found? | Yes, twice. The original project picked the Random Forest by test ROC-AUC, so 0.913 is optimistic. And my first threshold sweep used CV over all 303 patients, including the test set. Calibration and tuning decisions since then use training-only CV, and my headline numbers are now training-only CV. |
 | Why not just pick the model with the smallest gap? | The gap is a symptom, not the goal. My pre-set rule used validation AUC only: within one standard error of the best, not below the current model, then the simplest. It picked depth 3 / leaf 12, but after looking at the results I overrode it because its probabilities were worse calibrated (ECE 0.099 vs 0.039), and users see the probability. That calibration check was a judgement after the results, not part of the rule, and the rule was loose: 500 of 504 settings passed it. |
-| Are the probabilities trustworthy? | Roughly: in CV, predicted and observed rates differ by about 4 points on average. I compared Platt and isotonic calibration on training-split CV and neither helped enough to justify moving the threshold. |
+| Are the probabilities trustworthy? | Roughly: on training-only CV, predicted and observed rates differ by about 4 points on average. I compared Platt and isotonic calibration on training-split CV and neither helped enough to justify moving the threshold. |
 | How does it explain a prediction? | It follows each tree's path and credits each split's change in probability to its feature. The contributions add up exactly to the prediction, and a test checks that. |
 | How would you make it production-grade? | External validation, calibration, monitoring for drift, authentication and rate limits, audit logging, regulatory review. |
 | Why pin scikit-learn? | The pickled model fails to load on 1.10. Pinning guarantees the served model is the evaluated one. |
