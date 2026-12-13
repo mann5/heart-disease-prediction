@@ -36,7 +36,7 @@ comparison of four classifiers. I then turned its Random Forest into a deployabl
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
 - Web UI with example patients, a risk meter, a "Why this result" chart and readable error messages, on desktop and mobile
-- 53 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- 63 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
 - Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
   per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`)
 
@@ -184,7 +184,7 @@ with a skill score of 0.45 over always guessing the base rate. Its breakdown (re
 0.116, uncertainty 0.248) is in [MODEL_CARD.md](MODEL_CARD.md).
 
 **Model choice.** The original project chose the Random Forest by its test ROC-AUC, so the 0.913 is optimistic.
-On Train-CV the forest (0.895) and Logistic Regression (0.896) are tied, so the forest is not shown to be the
+On Train-CV the forest and Logistic Regression are tied (mean-of-folds ROC-AUC 0.895 vs 0.896; pooled out-of-fold 0.895 for both), so the forest is not shown to be the
 best model. It is kept because it matches the best alternative and the whole API is built around it
 (details in [MODEL_CARD.md](MODEL_CARD.md), "Model selection").
 
@@ -247,8 +247,8 @@ Original project's 303-CV ROC-AUC (5-fold, all 303 patients including the test s
 Random Forest 0.904 ± 0.045 · Logistic Regression 0.890 ± 0.047 · Neural Network 0.873 ± 0.054 ·
 Decision Tree 0.747 ± 0.057.
 
-Train-CV ROC-AUC (10×5-fold on the 242 training patients, mean of folds; December 2026 audit run, no script in
-the repository yet): Logistic Regression 0.896 · Random Forest 0.895 · Neural Network 0.873 · Decision Tree 0.761.
+Train-CV ROC-AUC (10×5-fold on the 242 training patients, mean of folds, from `scripts/reproduce_audit_metrics.py`):
+Logistic Regression 0.896 · Random Forest 0.895 · Neural Network 0.873 · Decision Tree 0.761.
 
 Random Forest settings: `n_estimators=100`, `max_depth=10`, `random_state=42`, unscaled features.
 Most important features (Gini): chest pain type (0.158), max heart rate (0.119), ST depression (0.113),
@@ -276,6 +276,7 @@ heart-disease-prediction/
 ├── scripts/plot_calibration.py # draws reports/figures/calibration_curve.png
 ├── scripts/tune_model.py     # overfitting study: 504 RF settings, training-only CV → reports/tuning/
 ├── scripts/plot_tuning.py    # draws reports/figures/overfitting_study.png
+├── scripts/reproduce_audit_metrics.py # Train-CV model comparison and audit figures → reports/audit/
 ├── models/                   # random_forest.joblib (+ original LR and scaler), metadata
 ├── src/                      # original ML pipeline (EDA, training, evaluation)
 ├── data/heart.csv            # UCI Heart Disease dataset, Kaggle copy (303 × 14)

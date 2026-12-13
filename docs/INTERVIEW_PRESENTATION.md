@@ -21,7 +21,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 
 ## Slide 4 · Model (60 s)
 - Compared Logistic Regression, Decision Tree, Random Forest and MLP. The original project picked the Random
-  Forest by **test** ROC-AUC. On training-only CV it ties with Logistic Regression (0.895 vs 0.896), so say
+  Forest by **test** ROC-AUC. On training-only CV it ties with Logistic Regression (mean fold ROC-AUC 0.895 vs 0.896), so say
   "tied", not "won", and explain why I kept it (next section of answers).
 - Metrics (disease = positive): ROC-AUC 0.895 on training-only CV (primary result) and 0.913 on the 61-patient
   test set (optimistic, because the model was chosen by it).
@@ -38,7 +38,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 - Endpoints: `POST /predict`, `GET /model-info`, `GET /health`; Swagger docs at `/docs`.
 
 ## Slide 6 · Engineering quality (60 s)
-- 53 pytest tests: validation edge cases, label-direction sanity check, metric reproduction, Brier score checks.
+- 63 pytest tests: validation edge cases, label-direction sanity check, metric reproduction, Brier score checks, no-leakage checks for the audit script.
 - CI on GitHub Actions: tests, Docker build and a container smoke test.
 - Docker: slim, non-root image with a health check. Render deploys automatically only after CI passes.
 - Security: strict input types, CSP and other headers, no input echoed back in errors, per-IP rate limit (429).
@@ -65,7 +65,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## 2-minute version
 "I built CardioRisk, a live web API that estimates heart disease risk. It started as my internship project,
 where a Random Forest reached about 0.89 ROC-AUC on training-only cross-validation, level with Logistic Regression. I wrapped it in FastAPI with Pydantic
-validation, a responsive frontend, 53 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
+validation, a responsive frontend, 63 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
 I discovered the dataset's label was inverted and fixed it with evidence, and I audited my own evaluation: I found
 the model and the first threshold had been chosen with test patients involved, and I re-reported everything on
 training-only cross-validation. I'm also clear that it still misses disease cases, about 2 in 7 on my test set
@@ -74,7 +74,7 @@ and 1 in 5 to 1 in 6 on training-only CV, so it's a learning project, not a medi
 ## Likely questions and short answers
 | Question | Answer |
 |---|---|
-| Why Random Forest? | Honestly, it is not proven best: it was picked by test ROC-AUC, and on training-only CV it ties with Logistic Regression (0.895 vs 0.896). I kept it because it matches the best alternative, needs no scaling, handles small tabular data well, and the explanations, calibration check and tests are built around it. Switching would change every prediction for no demonstrated gain. |
+| Why Random Forest? | Honestly, it is not proven best: it was picked by test ROC-AUC, and on training-only CV it ties with Logistic Regression (mean fold ROC-AUC 0.895 vs 0.896; `scripts/reproduce_audit_metrics.py`). I kept it because it matches the best alternative, needs no scaling, handles small tabular data well, and the explanations, calibration check and tests are built around it. Switching would change every prediction for no demonstrated gain. |
 | Why ROC-AUC rather than accuracy? | It is threshold-independent and handles class imbalance; I then picked the threshold separately for recall. |
 | How do you know the label was flipped? | Group means for age, thalach, oldpeak and ca, the angina split, and class counts matching the UCI originals. |
 | How did you avoid overfitting the threshold? | At first I didn't fully: 0.40 was chosen from CV over all 303 patients, which included the test set. I re-checked it on CV of the 242 training patients only. There 0.45 has better accuracy and F1, and 0.40 better recall, so I kept 0.40 as a recall-first policy matching the Medium band, not as the optimum. |

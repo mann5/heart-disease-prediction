@@ -29,8 +29,9 @@ with Logistic Regression on training-only cross-validation) is now served as a p
 | `app/model.py` | Loads the model once, predicts, maps probability to risk band and label |
 | `app/static/` | Frontend: `index.html`, `style.css`, `script.js` (no framework, no build step) |
 | `scripts/evaluate_model.py` | Recomputes every metric into `models/model_metadata.json` |
+| `scripts/reproduce_audit_metrics.py` | Training-only model comparison, fold spreads, threshold sweeps and audit figures → `reports/audit/audit_metrics.json` |
 | `models/` | `random_forest.joblib` (served), `model_metadata.json`, original LR model and scaler |
-| `tests/` | 53 pytest tests: model unit tests, API integration tests and Brier score tests |
+| `tests/` | 63 pytest tests: model unit tests, API integration tests, Brier score tests and audit-reproduction tests |
 | `src/`, `notebooks/`, `reports/` | Original internship ML pipeline, kept unchanged apart from notes |
 | `Dockerfile`, `.dockerignore`, `render.yaml` | Container image and Render Blueprint |
 | `.github/workflows/tests.yml` | CI: tests, Docker build, container smoke test |
@@ -72,7 +73,8 @@ with Logistic Regression on training-only cross-validation) is now served as a p
    cross-validation on all 303 patients (303-CV, which includes the test patients).
 4. Random Forest (`n_estimators=100`, `max_depth=10`) had the best **test** ROC-AUC (0.913; 303-CV 0.904) and was
    saved with joblib. Selecting by test score makes that score optimistic. On training-only CV (10×5-fold,
-   December 2026 audit run) Logistic Regression scores 0.896 and the Random Forest 0.895: a tie, not a win.
+   `scripts/reproduce_audit_metrics.py`) Logistic Regression has a mean-of-folds ROC-AUC of 0.896 and the Random
+   Forest 0.895 (pooled out-of-fold: 0.895 for both): a tie, not a win.
    The forest is kept because it matches the best alternative and the API, explanations and studies are built
    around it (MODEL_CARD.md, "Model selection").
 
@@ -227,7 +229,7 @@ The web interface.
 
 ## 7. Testing
 
-`pytest` runs 53 tests in about 25 seconds:
+`pytest` runs 63 tests in about 25 seconds:
 
 | Area | What is checked |
 |---|---|
@@ -236,6 +238,7 @@ The web interface.
 | Validation | Missing, unknown, out-of-range and wrong-type fields; strict typing; NaN/Infinity return 422, not 500 |
 | API | Rate limit returns 429 with `Retry-After` and leaves other endpoints alone; `/health`, `/model-info`, `/predict` shape and determinism, all 303 dataset rows accepted, a real patient in each band, label consistent with threshold |
 | Brier score | Raw score equals scikit-learn's; reliability − resolution + uncertainty + remainder equals the score; zero remainder when bins hold one value; perfect forecast; base-rate forecast has zero skill; metadata matches a fresh training-only CV recomputation; `/model-info` adds the fields without changing old ones |
+| Audit reproduction | Folds never contain test patients; scaling is fitted inside each fold; the four models keep the original `src/models.py` settings; saved results agree with `reports/tuning/summary.json` and the metadata; a fast subset reproduces the saved fold ROC-AUCs exactly on repeated runs |
 | Web | Frontend and static files served, OpenAPI paths, security headers present (and absent on `/docs`) |
 
 CI (GitHub Actions) runs the tests on Python 3.12, builds the Docker image and smoke-tests `/health` and

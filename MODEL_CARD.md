@@ -55,7 +55,7 @@ labelled with the patients it was measured on:
 | **Train** | 242 training patients, scored by the model that learned them | How well the model fits data it has seen. Not a generalisation estimate |
 | **Train-CV** | 242 training patients, cross-validated | Each patient is scored by a model that did not see them. **The primary validation result** |
 | **303-CV** | All 303 patients, cross-validated | Includes the 61 test patients. **Not an independent estimate**; kept only for comparison with the original project |
-| **Test** | 61 held-out patients | Scored once. Not used for any decision added in this repository, but it did influence the original model choice (see "Model selection") |
+| **Test** | 61 held-out patients | Never used to fit the model, but not fully independent of development. The original project chose the Random Forest by its test ROC-AUC (direct use, see "Model selection"), and the 0.40 threshold was first chosen on 303-CV, whose folds contained these patients (indirect use). The later threshold re-check, calibration check and overfitting study used Train-CV only; for those, test results were reported, not used to decide |
 
 | Metric | Train-CV, 10×5-fold (primary) | Train-CV, single 5-fold | Test (61) |
 |---|---|---|---|
@@ -76,8 +76,7 @@ study; metrics are computed on each repeat's out-of-fold predictions and average
 (`threshold_selection` and `calibration` in `models/model_metadata.json`). **Pooled out-of-fold ROC-AUC**
 scores all out-of-fold predictions together; **mean of folds** averages the ROC-AUC of each fold, and its
 standard deviation shows how much a single fold can vary. The two are close but not the same number. The
-single-run fold mean and SD were computed in the December 2026 audit with the same split and seed; no
-script in the repository writes them yet. **Test**: `metrics` in `models/model_metadata.json`.
+single-run fold mean and SD, and the 10×5 fold spread, come from `scripts/reproduce_audit_metrics.py` (`reports/audit/audit_metrics.json`). **Test**: `metrics` in `models/model_metadata.json`.
 
 **303-CV, for comparison only** (`cross_validation` and `metrics.cv_roc_auc_*` in the metadata): pooled
 out-of-fold ROC-AUC 0.901; mean of folds 0.904 (SD 0.045, 5 folds); at 0.40, recall 0.841, precision 0.800,
@@ -100,11 +99,12 @@ highest ROC-AUC **on the test set**. Choosing a model by its test score makes th
 the 0.913 test ROC-AUC as a favourable estimate.
 
 Compared on Train-CV instead (the same 10×5 folds as the overfitting study, mean of folds, original model
-settings), the four models rank: Logistic Regression 0.896, Random Forest 0.895, neural network 0.873,
-decision tree 0.761. The forest beat Logistic Regression in 29 of the 50 folds. **The Random Forest is
+settings, scaling fitted inside each fold), the four models rank by mean-of-folds ROC-AUC: Logistic
+Regression 0.896, Random Forest 0.895, neural network 0.873, decision tree 0.761. By pooled out-of-fold
+ROC-AUC (averaged over the 10 repeats) Logistic Regression and the Random Forest are both 0.895. The forest
+scored higher than Logistic Regression in 29 of the 50 folds and lower in 21. **The Random Forest is
 therefore not shown to be the best model: it is practically tied with Logistic Regression on this data** (no
-formal significance test was run). These four figures come from the December 2026 audit run with the project's split and seeds; no
-script in the repository reproduces them yet.
+formal significance test was run). All of these figures are produced by `scripts/reproduce_audit_metrics.py` (`reports/audit/audit_metrics.json`).
 
 Keeping the Random Forest is still a defensible project decision. It performs as well as the best alternative on
 Train-CV; this repository's goal is to deploy and document the model from the original project, not to
@@ -266,7 +266,7 @@ can depend on split order, and the explanation describes the model's behaviour, 
   sensitivity and prospective validation.
 - **Small data.** 303 patients from one hospital (Cleveland, 1988). Test-set metrics carry wide uncertainty,
   and Train-CV ROC-AUC varies a lot between folds: SD 0.050 across the 50 folds of 10×5 CV (range 0.78–0.99)
-  and SD 0.064 across a single 5-fold run (range 0.78–0.95). The often-quoted ±0.045 is the fold SD of
+  and SD 0.064 across a single 5-fold run (range 0.78–0.95; both in `reports/audit/audit_metrics.json`). The often-quoted ±0.045 is the fold SD of
   303-CV, which includes the test patients.
 - **Overfitting.** `max_depth=10` reaches 100% Train accuracy against about 80% Train-CV accuracy. Regularised forests close the gap but give less reliable probabilities (see "Overfitting study").
 - **Test ROC-AUC is optimistic, and the model choice is not established.** The original project chose the
@@ -277,13 +277,13 @@ can depend on split order, and the explanation describes the model's behaviour, 
   with 7 to 21 patients per bin). Scores at or below 2% or at or above 98% are much rarer for patients the
   model has not seen: 3 of 61 on the test set (4.9%) and 15 of 242 out-of-fold on Train-CV (6.2%). The
   earlier figure of "about 1 in 6" counted all 303 patients, including the 242 training patients, of whom
-  46 (19%) get such scores because the model has memorised them. Read extreme scores as "very likely /
+  46 (19%) get such scores because the model has memorised them (`reports/audit/audit_metrics.json`). Read extreme scores as "very likely /
   very unlikely", not exact risks.
 - **Population bias.** About 68% of patients are male. On Train-CV (single 5-fold) at the 0.40 threshold:
   men (165 patients, 89 with disease) recall 0.81 (72 of 89), specificity 0.70 (53 of 76), ROC-AUC 0.86;
   women (77 patients, 21 with disease) recall 0.81 (17 of 21), specificity 0.88 (49 of 56), ROC-AUC 0.92.
   Recall is similar; men receive more false alarms. With only 21 women with disease these figures are very
-  uncertain, and this is not a fairness assessment. Performance on other populations is unknown.
+  uncertain, and this is not a fairness assessment (counts in `reports/audit/audit_metrics.json`). Performance on other populations is unknown.
 - **Re-coded features.** The Kaggle encoding differs from the UCI documentation, so values from other
   sources must be mapped carefully.
 
@@ -302,5 +302,7 @@ would need prospective validation, calibration on the target population, fairnes
 pip install -r requirements-dev.txt
 python scripts/evaluate_model.py   # rewrites models/model_metadata.json
 python scripts/tune_model.py       # optional, ~30 min: the overfitting study in reports/tuning/
+python scripts/reproduce_audit_metrics.py  # ~15 s: model comparison, fold spreads, threshold sweeps,
+                                           # extreme scores and sex breakdown in reports/audit/
 pytest
 ```
