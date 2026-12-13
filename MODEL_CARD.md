@@ -154,13 +154,22 @@ Findings:
   yes/no decisions barely change.
 - Calibration gets clearly worse: bigger leaves average more patients and pull every probability toward 50%.
   ECE rises from 0.039 to 0.06–0.10, against a repeat-to-repeat noise of about ±0.008.
-- The selection rule was fixed before the results were seen: within one standard error of the best CV AUC,
-  not below v1.1.0, choose the simplest model, and calibration must not get worse. The simplest model
-  (depth 3, leaf 12) fails that calibration check.
+- The selection rule coded in `scripts/tune_model.py` was set before the grid was run: keep configurations
+  whose CV AUC is within one standard error (0.021) of the best and not below v1.1.0 on the same folds, then
+  choose the simplest (fewest leaves per tree). The rule turned out to be loose: 500 of the 504 configurations
+  passed it. It selected depth 3, leaf 12, 100 trees (`chosen` in `reports/tuning/summary.json`).
+- Calibration was not part of the coded rule. After reviewing the results, the rule's choice was overridden
+  because its probabilities were less well calibrated than v1.1.0 (ECE 0.099 vs 0.039, Brier 0.136 vs 0.131,
+  same 10x5 CV). This was a judgement made after seeing the results, not a pre-set condition.
 
 **Decision:** v1.1.0 is kept. The API shows users a probability and a risk band, so trustworthy
-probabilities matter more than a 0.01 AUC gain that doesn't change decisions. The threshold re-check gave
-the same picture, so 0.40 is unchanged. The test set was never used to make this decision.
+probabilities matter more than a 0.01 AUC gain that doesn't change decisions. The test set was never used to
+make this decision.
+
+The threshold was re-checked on the same training-only CV (v1.1.0, averaged over the 10 repeats). It did not
+confirm 0.40 as the best cut-off: 0.45 gave better accuracy (0.822 vs 0.804) and F1 (0.806 vs 0.796), while
+0.40 kept better recall (0.842 vs 0.815). 0.40 is retained as a recall-first policy choice that matches the
+start of the Medium risk band, so the yes/no label and the band never disagree.
 Note that the "83% cross-validated accuracy" quoted elsewhere comes from CV on all 303 patients, which
 includes the test patients. On the 242 training patients alone it is about 80%.
 
