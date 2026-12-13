@@ -1,8 +1,10 @@
 import os
 
-# Disable rate limiting for the test session (tests send hundreds of requests);
-# test_rate_limit_returns_429 swaps in a strict limiter explicitly.
+# Disable both rate limits for the test session (tests send hundreds of requests);
+# the rate-limit tests swap in strict limiters explicitly.
 os.environ["RATE_LIMIT_PER_MINUTE"] = "0"
+os.environ["RATE_LIMIT_GLOBAL_PER_MINUTE"] = "0"
+os.environ.pop("TRUSTED_PROXY_CIDRS", None)
 
 import pandas as pd
 import pytest

@@ -25,7 +25,7 @@ ready for free deployment on **Render**.
 </details>
 
 This project started as my AI internship project with EdiGlobe (Dec 2025 to Feb 2026): EDA and a
-comparison of four classifiers. I then turned the best model into a deployable API.
+comparison of four classifiers. I then turned its Random Forest into a deployable API.
 
 ## Features
 
@@ -36,9 +36,11 @@ comparison of four classifiers. I then turned the best model into a deployable A
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
 - Web UI with example patients, a risk meter, a "Why this result" chart and readable error messages, on desktop and mobile
-- 44 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- 122 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
 - Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
-  per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`)
+  rate limit on `/predict` (30 requests/minute per connecting address, HTTP 429 with `Retry-After`) that
+  ignores spoofable forwarding headers, plus a 300 requests/minute cap for the whole service. Behind Render
+  all visitors share the proxy's limit until Render's proxy setup is confirmed (see PROJECT_DOCUMENTATION.md)
 
 ## Architecture
 
@@ -159,44 +161,68 @@ calibration check, all from `models/model_metadata.json`.
 
 ## Model performance
 
-All numbers below are produced by `python scripts/evaluate_model.py` from the saved model and `data/heart.csv`.
-"Positive" means heart disease. The API says "heart disease likely" at a probability of **0.40 or above**; this
-threshold trades a little precision for more recall; on cross-validation of the training patients alone
-(no test labels) it raises recall from 0.74 to 0.81.
+"Positive" means heart disease and the threshold is **0.40** unless stated. Each number names the patients it was
+measured on: **Train-CV** = cross-validation inside the 242 training patients (the primary validation result);
+**Test** = the 61 held-out patients; **303-CV** = cross-validation over all 303 patients, which includes the test
+patients and is therefore not an independent estimate.
 
-| Metric | Hold-out test (61 patients) | 5-fold CV (all 303, out-of-fold) |
+| Metric | Train-CV, 10×5-fold (primary) | Test (61 patients) |
 |---|---|---|
-| ROC-AUC | 0.9129 | 0.9039 ± 0.0448 |
-| Recall (sensitivity) | 0.7143 | 0.8406 |
-| Precision | 0.8000 | 0.8000 |
-| Accuracy | 0.7869 | 0.8317 |
-| F1 | 0.7547 | 0.8198 |
-| Brier score | 0.1292 | – |
+| ROC-AUC | 0.895 | 0.913 |
+| Recall (sensitivity) | 0.842 | 0.714 |
+| Precision | 0.755 | 0.800 |
+| Accuracy | 0.804 | 0.787 |
+| F1 | 0.796 | 0.755 |
+| Brier score | 0.131 | 0.129 |
 
-Cross-validated trade-off for different thresholds:
+Train-CV figures are averages over 10 repeats of stratified 5-fold CV (`reports/tuning/summary.json`); test
+figures come from `python scripts/evaluate_model.py`. A single 5-fold Train-CV run gives slightly lower values
+(ROC-AUC 0.887, recall 0.809, accuracy 0.789). The model scores 100% on its own training patients, so training
+scores are never used as performance estimates. The 303-CV figures quoted by the original project (ROC-AUC
+0.904, accuracy 0.832, recall 0.841) include the test patients and are higher than Train-CV.
 
-| Threshold | Recall | Precision | Accuracy |
-|---|---|---|---|
-| 0.30 | 0.899 | 0.685 | 0.766 |
-| **0.40 (used)** | **0.841** | **0.800** | **0.832** |
-| 0.50 | 0.739 | 0.823 | 0.809 |
+The Brier score (lower is better) checks calibration and separation together. On Train-CV (single 5-fold) it is 0.136,
+with a skill score of 0.45 over always guessing the base rate. Its breakdown (reliability 0.005, resolution
+0.116, uncertainty 0.248) is in [MODEL_CARD.md](MODEL_CARD.md).
+
+**Model choice.** The original project chose the Random Forest by its test ROC-AUC, so the 0.913 is optimistic.
+On Train-CV the forest and Logistic Regression are tied (mean-of-folds ROC-AUC 0.895 vs 0.896; pooled out-of-fold 0.895 for both), so the forest is not shown to be the
+best model. It is kept because it matches the best alternative and the whole API is built around it
+(details in [MODEL_CARD.md](MODEL_CARD.md), "Model selection").
+
+**Threshold.** 0.40 was first chosen from a 303-CV sweep that included the test patients. Re-checked on
+Train-CV (10×5-fold averages):
+
+| Threshold | Recall | Precision | F1 | Accuracy |
+|---|---|---|---|---|
+| 0.30 | 0.903 | 0.681 | 0.776 | 0.764 |
+| **0.40 (used)** | **0.842** | **0.755** | **0.796** | **0.804** |
+| 0.45 | 0.815 | 0.798 | 0.806 | 0.822 |
+| 0.50 | 0.768 | 0.826 | 0.796 | 0.821 |
+
+0.45 has the best accuracy and F1; 0.40 keeps more recall. 0.40 is kept as a recall-first policy choice that
+matches the start of the Medium risk band, not because it is the optimal threshold.
 
 ### Limitations (read before trusting a result)
 
 - **It misses disease.** At the 0.40 threshold the miss rate depends on which evaluation you look at:
   - **Hold-out test set** (recall 0.71): 8 of the 28 patients with disease, about **2 in 7**, were labelled "unlikely".
-  - **5-fold cross-validation** on all 303 patients (recall 0.84): about **1 in 6** disease cases is missed.
+  - **Train-CV** on the 242 training patients (recall 0.81 to 0.84): about **1 in 5 to 1 in 6** disease cases are missed.
 
   The test set is small (one patient moves recall by 3.6 points), so expect a miss rate somewhere between the two.
   A screening tool would need recall well above 90%.
-- **Tiny, old, single-site data**: 303 patients from Cleveland (1988), 68% male. Recall is lower for men (0.73)
-  than women (0.79) in cross-validation at the 0.5 threshold.
-- **Overfits**: 100% training accuracy versus 83% cross-validated, so results on new data will be less stable.
-- **Calibration is only roughly checked.** In 5-fold CV on the training patients, predicted and observed
+- **Tiny, old, single-site data**: 303 patients from Cleveland (1988), 68% male. On Train-CV at the 0.40
+  threshold, recall is about the same for men and women (0.81), but men get more false alarms (specificity 0.70
+  vs 0.88). Only 21 women in the training data have disease, so this comparison is very uncertain.
+- **Overfits**: 100% training accuracy versus about 80% Train-CV accuracy. A tuning study
+  of 504 settings found that regularised forests close the gap but make the probabilities less reliable, so the
+  model was kept (see [MODEL_CARD.md](MODEL_CARD.md), "Overfitting study").
+- **Calibration is only roughly checked.** On Train-CV, predicted and observed
   disease rates differ by about 4 points on average (expected calibration error 0.038), and the model slightly
   under-states risk between 60% and 80%. The 61-patient test set is too small to confirm this (ECE 0.093,
-  with 5 to 21 patients per bin). About 1 in 6 patients get a score at or below 2% or at or above 98%,
-  so read extreme scores as "very likely / very unlikely", not exact risks.
+  with 7 to 21 patients per bin). For patients the model has not seen, about 5–6% get a score at or below 2% or
+  at or above 98% (4.9% of test patients, 6.2% on Train-CV); read such scores as "very likely / very unlikely",
+  not exact risks.
 - **Not a medical device.** It is a learning and portfolio project. See [MODEL_CARD.md](MODEL_CARD.md).
 
 ### Label direction (important)
@@ -209,8 +235,8 @@ probability. ROC-AUC and accuracy are the same either way; precision and recall 
 
 ## Original ML analysis (internship project)
 
-Four classifiers were compared on the same split. These are the original project's results, with
-`target = 1` as the positive class:
+Four classifiers were compared on the same split. These are the original project's **test-set** results, with
+`target = 1` as the positive class. The Random Forest was chosen from this table, i.e. by test score:
 
 | Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
 |---|---|---|---|---|---|
@@ -219,8 +245,12 @@ Four classifiers were compared on the same split. These are the original project
 | **Random Forest** | **0.8361** | **0.7805** | **0.9697** | **0.8649** | **0.9129** |
 | Neural Network | 0.7869 | 0.7941 | 0.8182 | 0.8060 | 0.8301 |
 
-5-fold stratified CV ROC-AUC: Random Forest 0.904 ± 0.045 · Logistic Regression 0.890 ± 0.047 ·
-Neural Network 0.873 ± 0.054 · Decision Tree 0.747 ± 0.057.
+Original project's 303-CV ROC-AUC (5-fold, all 303 patients including the test set, so not independent):
+Random Forest 0.904 ± 0.045 · Logistic Regression 0.890 ± 0.047 · Neural Network 0.873 ± 0.054 ·
+Decision Tree 0.747 ± 0.057.
+
+Train-CV ROC-AUC (10×5-fold on the 242 training patients, mean of folds, from `scripts/reproduce_audit_metrics.py`):
+Logistic Regression 0.896 · Random Forest 0.895 · Neural Network 0.873 · Decision Tree 0.761.
 
 Random Forest settings: `n_estimators=100`, `max_depth=10`, `random_state=42`, unscaled features.
 Most important features (Gini): chest pain type (0.158), max heart rate (0.119), ST depression (0.113),
@@ -246,6 +276,9 @@ heart-disease-prediction/
 ├── tests/                    # pytest suite (model, validation, API)
 ├── scripts/evaluate_model.py # recomputes metrics and calibration → models/model_metadata.json
 ├── scripts/plot_calibration.py # draws reports/figures/calibration_curve.png
+├── scripts/tune_model.py     # overfitting study: 504 RF settings, training-only CV → reports/tuning/
+├── scripts/plot_tuning.py    # draws reports/figures/overfitting_study.png
+├── scripts/reproduce_audit_metrics.py # Train-CV model comparison and audit figures → reports/audit/
 ├── models/                   # random_forest.joblib (+ original LR and scaler), metadata
 ├── src/                      # original ML pipeline (EDA, training, evaluation)
 ├── data/heart.csv            # UCI Heart Disease dataset, Kaggle copy (303 × 14)
