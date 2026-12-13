@@ -1,18 +1,19 @@
 """Work out which client a request comes from, for rate limiting, without trusting spoofable headers.
 
-The direct TCP peer (`request.client.host`) cannot be forged. Behind Render it is Render's internal
-proxy, so every visitor would share one rate-limit bucket. Render puts Cloudflare in front of every web
-service, and Cloudflare sets `True-Client-IP` to the visitor's address, overwriting any value the
-visitor sent. So the client address is read from that ONE header, and only when the direct peer is a
-trusted proxy. `X-Forwarded-For` is never used: the visitor can write its left-most entries.
+The direct TCP peer (`request.client.host`) cannot be forged, so it is the default key. Behind a
+reverse proxy it is the proxy, so all visitors share that proxy's bucket: stricter, never bypassable.
+If a proxy is known to set one header to the visitor's address and to overwrite any value the visitor
+sent, list the proxy's networks in TRUSTED_PROXY_CIDRS; the client address is then read from that ONE
+header, and only when the direct peer is in those networks. `X-Forwarded-For` is never used: the
+visitor can write its left-most entries.
 
 Configuration (environment variables, read once at startup):
     TRUSTED_PROXY_CIDRS  comma-separated networks whose requests may carry the client header.
                          Empty (the default) means trust no one: the direct peer is always used.
     CLIENT_IP_HEADER     the header a trusted proxy sets to the client address (default True-Client-IP).
 
-The Dockerfile sets TRUSTED_PROXY_CIDRS=10.0.0.0/8 for Render, whose proxy reaches the container from a
-private 10.x address. See PROJECT_DOCUMENTATION.md, "Security", for the evidence and limitations.
+The Dockerfile trusts no proxy: Render documents neither its proxy addresses nor a client-IP header.
+See PROJECT_DOCUMENTATION.md, "Client identification", for what to confirm before enabling it.
 """
 import ipaddress
 import logging
@@ -79,7 +80,8 @@ class ClientIdentifier:
             self._warned_untrusted = True
             logger.warning(
                 "Ignoring %s from untrusted peer %s; all clients behind that peer share one "
-                "rate-limit bucket. If it is your platform's proxy, add it to TRUSTED_PROXY_CIDRS.",
+                "rate-limit bucket. Add a proxy to TRUSTED_PROXY_CIDRS only after confirming "
+                "that it overwrites this header.",
                 self.header, peer_host,
             )
         # Fall back to the direct peer. Behind a proxy this is the stricter choice (one shared

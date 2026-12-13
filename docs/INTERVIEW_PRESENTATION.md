@@ -38,10 +38,10 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 - Endpoints: `POST /predict`, `GET /model-info`, `GET /health`; Swagger docs at `/docs`.
 
 ## Slide 6 · Engineering quality (60 s)
-- 102 pytest tests: validation edge cases, label-direction sanity check, metric reproduction, Brier score checks, no-leakage checks for the audit script, rate-limit spoofing tests.
+- 122 pytest tests: validation edge cases, label-direction sanity check, metric reproduction, Brier score checks, no-leakage checks for the audit script, rate-limit spoofing tests.
 - CI on GitHub Actions: tests, Docker build and a container smoke test.
 - Docker: slim, non-root image with a health check. Render deploys automatically only after CI passes.
-- Security: strict input types, CSP and other headers, no input echoed back in errors, per-client rate limit (429) that ignores spoofable forwarding headers, plus a global cap.
+- Security: strict input types, CSP and other headers, no input echoed back in errors, rate limit (429) keyed on the connection address, ignoring spoofable forwarding headers, plus a global cap.
 - Bug I found and fixed: sending `NaN` crashed the error handler with a 500; it now returns a 422.
 
 ## Slide 7 · Live demo (60 s)
@@ -65,7 +65,7 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## 2-minute version
 "I built CardioRisk, a live web API that estimates heart disease risk. It started as my internship project,
 where a Random Forest reached about 0.89 ROC-AUC on training-only cross-validation, level with Logistic Regression. I wrapped it in FastAPI with Pydantic
-validation, a responsive frontend, 102 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
+validation, a responsive frontend, 122 tests, CI and Docker, and deployed it on Render. Two things I'm proud of:
 I discovered the dataset's label was inverted and fixed it with evidence, and I audited my own evaluation: I found
 the model and the first threshold had been chosen with test patients involved, and I re-reported everything on
 training-only cross-validation. I'm also clear that it still misses disease cases, about 2 in 7 on my test set

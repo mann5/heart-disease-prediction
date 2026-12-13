@@ -36,10 +36,11 @@ comparison of four classifiers. I then turned its Random Forest into a deployabl
 - Strict input validation (types, clinical ranges, no missing or unknown fields) with clear 422 errors
 - Interactive API docs at `/docs` (Swagger UI), generated automatically from the Pydantic schemas
 - Web UI with example patients, a risk meter, a "Why this result" chart and readable error messages, on desktop and mobile
-- 102 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
+- 122 automated tests, GitHub Actions CI with a container smoke test, a non-root Docker image with a health check
 - Security headers (CSP, X-Frame-Options, nosniff), strict input types with no silent coercion, and a
-  per-client rate limit on `/predict` (30 requests/minute, HTTP 429 with `Retry-After`) that ignores
-  spoofable forwarding headers, plus a 300 requests/minute cap for the whole service
+  rate limit on `/predict` (30 requests/minute per connecting address, HTTP 429 with `Retry-After`) that
+  ignores spoofable forwarding headers, plus a 300 requests/minute cap for the whole service. Behind Render
+  all visitors share the proxy's limit until Render's proxy setup is confirmed (see PROJECT_DOCUMENTATION.md)
 
 ## Architecture
 

@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PORT=8000 \
-    TRUSTED_PROXY_CIDRS=10.0.0.0/8 \
+    TRUSTED_PROXY_CIDRS="" \
     CLIENT_IP_HEADER=True-Client-IP
 
 WORKDIR /code
@@ -28,7 +28,9 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
 
 # Render sets $PORT; locally it defaults to 8000.
 # --no-proxy-headers: uvicorn must not take the client address from X-Forwarded-For, whose
-# left-most entries the client can write. The app reads the client address itself, only from
-# Render's internal proxy (TRUSTED_PROXY_CIDRS) and only from True-Client-IP, which Cloudflare
-# overwrites. Elsewhere, set TRUSTED_PROXY_CIDRS to your own proxy network, or "" to trust none.
+# left-most entries the client can write. The app keys the rate limit on the direct connection.
+# No proxy is trusted by default: Render does not document its proxy addresses or a client-IP
+# header, so behind Render visitors share the proxy's bucket (stricter, never bypassable).
+# Set TRUSTED_PROXY_CIDRS only after confirming the proxy's addresses and header with Render;
+# see PROJECT_DOCUMENTATION.md, "Client identification".
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-proxy-headers"]

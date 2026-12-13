@@ -27,7 +27,7 @@ from app.rate_limit import OVERFLOW_KEY, RateLimiter
 ROOT = Path(__file__).resolve().parents[1]
 RENDER_PROXY = "10.20.30.40"  # a Render-style internal proxy address
 OUTSIDE = "203.0.113.7"  # a client connecting directly (documentation range)
-TRUSTED = parse_networks("10.0.0.0/8")
+TRUSTED = parse_networks("10.0.0.0/8")  # opt-in trusted-proxy mode under test (not shipped)
 
 
 class FakeClock:
@@ -44,7 +44,7 @@ def headers(**kwargs) -> Headers:
 
 @pytest.fixture
 def limited_app(client):
-    """The real app with a strict limiter (3/min) and the Render trusted-proxy policy."""
+    """The real app with a strict limiter (3/min) and an opt-in trusted proxy network (10.0.0.0/8)."""
     original = (client.app.state.rate_limiter, client.app.state.client_identifier)
     client.app.state.rate_limiter = RateLimiter(limit_per_minute=3, global_limit_per_minute=100)
     client.app.state.client_identifier = ClientIdentifier(trusted_networks=TRUSTED)
@@ -182,6 +182,37 @@ def test_default_policy_trusts_no_proxy(monkeypatch):
 
 # ---------- 8: trusted vs untrusted proxy ----------
 
+@pytest.mark.parametrize("peer", ["10.20.30.40", "10.0.0.1", "172.16.5.4", "192.168.1.1", "127.0.0.1", "fd00::1"])
+def test_internal_addresses_are_not_trusted_by_default(monkeypatch, peer):
+    """The shipped policy (empty TRUSTED_PROXY_CIDRS) ignores True-Client-IP even from private addresses."""
+    monkeypatch.setenv("TRUSTED_PROXY_CIDRS", "")
+    ident = ClientIdentifier()
+    keys = {ident.identify(peer, headers(true_client_ip=f"198.51.100.{i}")) for i in range(20)}
+    assert len(keys) == 1 and "198.51.100" not in keys.pop()
+
+
+def test_internal_address_outside_trusted_range_is_not_trusted():
+    ident = ClientIdentifier(trusted_networks=parse_networks("10.20.0.0/16"))
+    assert ident.identify("10.99.0.5", headers(true_client_ip="198.51.100.1")) == "10.99.0.5"
+    assert ident.identify("10.20.0.5", headers(true_client_ip="198.51.100.1")) == "198.51.100.1"
+
+
+def test_spoofed_true_client_ip_via_api_with_shipped_policy(client, patient, monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXY_CIDRS", "")
+    original = (client.app.state.rate_limiter, client.app.state.client_identifier)
+    client.app.state.rate_limiter = RateLimiter(limit_per_minute=3, global_limit_per_minute=0)
+    client.app.state.client_identifier = ClientIdentifier()
+    try:
+        proxy = from_peer(RENDER_PROXY)
+        codes = [
+            proxy.post("/predict", json=patient, headers={"True-Client-IP": f"198.51.100.{i}"}).status_code
+            for i in range(6)
+        ]
+        assert codes == [200, 200, 200, 429, 429, 429]
+    finally:
+        client.app.state.rate_limiter, client.app.state.client_identifier = original
+
+
 def test_trusted_proxy_client_header_separates_real_clients(limited_app, patient):
     proxy = from_peer(RENDER_PROXY)
     alice = {"True-Client-IP": "198.51.100.10"}
@@ -249,14 +280,33 @@ def test_cleanup_does_not_reset_active_clients():
 def test_client_table_is_capped_and_overflow_shares_one_bucket():
     clock = FakeClock()
     limiter = RateLimiter(limit_per_minute=2, global_limit_per_minute=0, max_clients=100, clock=clock)
-    for i in range(100):
+    for i in range(99):
         limiter.check(f"c{i}")
-    # Table full and nobody expired: new identities share the overflow bucket.
+    # 99 individual clients fill the table; the last slot is the overflow bucket.
     results = [limiter.check(f"new{i}") for i in range(10)]
     assert results[:2] == [0, 0] and all(r > 0 for r in results[2:])
-    assert limiter.tracked_clients() == 101  # 100 clients + the overflow bucket
+    assert limiter.tracked_clients() == 100
     assert OVERFLOW_KEY in limiter._hits
     assert limiter.check("c0") == 0 and limiter.check("c0") > 0  # existing clients kept their counts
+
+
+@pytest.mark.parametrize("max_clients", [2, 3, 100, 1000])
+def test_client_table_never_exceeds_max_clients_exactly(max_clients):
+    clock = FakeClock()
+    limiter = RateLimiter(limit_per_minute=5, global_limit_per_minute=0, max_clients=max_clients, clock=clock)
+    peak = 0
+    for i in range(5 * max_clients + 50):
+        limiter.check(f"id{i}")
+        peak = max(peak, limiter.tracked_clients())
+        if i % 97 == 0:
+            clock.now += 0.5  # lets the full-table cleanup run; nothing has expired yet
+    assert peak == max_clients  # reached, never exceeded, overflow bucket included
+    assert len(limiter._hits) - (OVERFLOW_KEY in limiter._hits) == max_clients - 1
+
+
+def test_max_clients_below_two_is_rejected():
+    with pytest.raises(ValueError):
+        RateLimiter(limit_per_minute=5, max_clients=1)
 
 
 def test_per_client_storage_never_exceeds_the_limit():
@@ -273,9 +323,60 @@ def test_rejected_requests_from_new_clients_are_not_stored():
     assert limiter.tracked_clients() == 10
 
 
-def test_zero_limit_disables_limiting():
-    limiter = RateLimiter(limit_per_minute=0, global_limit_per_minute=1)
-    assert all(limiter.check("x") == 0 for _ in range(100))
+# ---------- independent per-client and global limits ----------
+
+def test_global_limit_still_applies_when_per_client_limit_is_off():
+    limiter = RateLimiter(limit_per_minute=0, global_limit_per_minute=5, clock=FakeClock())
+    results = [limiter.check("same-client") for _ in range(8)]
+    assert results[:5] == [0] * 5 and all(r > 0 for r in results[5:])
+    assert limiter.tracked_clients() == 0  # no per-client state is kept when that limit is off
+
+
+def test_global_limit_with_per_client_off_counts_all_identities():
+    limiter = RateLimiter(limit_per_minute=0, global_limit_per_minute=5, clock=FakeClock())
+    assert sum(limiter.check(f"c{i}") == 0 for i in range(50)) == 5
+
+
+def test_per_client_limit_works_with_global_limit_off():
+    limiter = RateLimiter(limit_per_minute=3, global_limit_per_minute=0, clock=FakeClock())
+    assert [limiter.check("a") == 0 for _ in range(4)] == [True, True, True, False]
+    assert sum(limiter.check(f"c{i}") == 0 for i in range(500)) == 500  # no global cap
+    assert len(limiter._global_hits) == 0
+
+
+def test_both_limits_off_disables_limiting():
+    limiter = RateLimiter(limit_per_minute=0, global_limit_per_minute=0)
+    assert all(limiter.check("x") == 0 for _ in range(1000))
+
+
+@pytest.mark.parametrize("env", ["RATE_LIMIT_PER_MINUTE", "RATE_LIMIT_GLOBAL_PER_MINUTE"])
+def test_negative_limits_are_rejected(monkeypatch, env):
+    monkeypatch.setenv(env, "-1")
+    with pytest.raises(ValueError):
+        RateLimiter()
+
+
+def test_default_limits_are_30_per_client_and_300_global(monkeypatch):
+    monkeypatch.delenv("RATE_LIMIT_PER_MINUTE", raising=False)
+    monkeypatch.delenv("RATE_LIMIT_GLOBAL_PER_MINUTE", raising=False)
+    limiter = RateLimiter(clock=FakeClock())
+    assert (limiter.limit, limiter.global_limit) == (30, 300)
+    assert sum(limiter.check("one") == 0 for _ in range(40)) == 30
+    # 270 more requests fit under the global cap of 300, then everything is refused.
+    assert sum(limiter.check(f"c{i}") == 0 for i in range(400)) == 270
+    assert limiter.check("fresh-client") > 0
+
+
+def test_api_global_limit_applies_when_per_client_limit_is_off(client, patient):
+    original = client.app.state.rate_limiter
+    client.app.state.rate_limiter = RateLimiter(limit_per_minute=0, global_limit_per_minute=4)
+    try:
+        codes = [
+            from_peer(f"203.0.113.{i}").post("/predict", json=patient).status_code for i in range(1, 7)
+        ]
+        assert codes == [200] * 4 + [429] * 2
+    finally:
+        client.app.state.rate_limiter = original
 
 
 # ---------- 10: concurrency ----------
@@ -330,7 +431,8 @@ def test_dockerfile_does_not_trust_forwarded_headers():
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert "FORWARDED_ALLOW_IPS=*" not in dockerfile
     assert "--no-proxy-headers" in dockerfile
-    assert "TRUSTED_PROXY_CIDRS=10.0.0.0/8" in dockerfile
+    assert 'TRUSTED_PROXY_CIDRS=""' in dockerfile  # no proxy trusted until verified
+    assert "10.0.0.0/8" not in dockerfile
 
 
 def _free_port() -> int:
@@ -345,7 +447,8 @@ def test_real_server_with_dockerfile_settings_resists_spoofing(patient):
     env = {
         **os.environ,
         "RATE_LIMIT_PER_MINUTE": "3",
-        "TRUSTED_PROXY_CIDRS": "10.0.0.0/8",
+        "RATE_LIMIT_GLOBAL_PER_MINUTE": "300",
+        "TRUSTED_PROXY_CIDRS": "",
         "CLIENT_IP_HEADER": "True-Client-IP",
     }
     env.pop("FORWARDED_ALLOW_IPS", None)
