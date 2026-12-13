@@ -25,13 +25,14 @@ with Logistic Regression on training-only cross-validation) is now served as a p
 | `app/main.py` | FastAPI app: routes, security headers, error handling, static frontend |
 | `app/schemas.py` | Pydantic request and response models (validation + OpenAPI docs) |
 | `app/explain.py` | Per-prediction feature contributions (decision-path method) |
-| `app/rate_limit.py` | In-memory per-client rate limiter for `POST /predict` |
+| `app/rate_limit.py` | In-memory per-client and global rate limiter for `POST /predict`, with bounded memory |
+| `app/client_ip.py` | Works out the client address for rate limiting without trusting spoofable headers |
 | `app/model.py` | Loads the model once, predicts, maps probability to risk band and label |
 | `app/static/` | Frontend: `index.html`, `style.css`, `script.js` (no framework, no build step) |
 | `scripts/evaluate_model.py` | Recomputes every metric into `models/model_metadata.json` |
 | `scripts/reproduce_audit_metrics.py` | Training-only model comparison, fold spreads, threshold sweeps and audit figures → `reports/audit/audit_metrics.json` |
 | `models/` | `random_forest.joblib` (served), `model_metadata.json`, original LR model and scaler |
-| `tests/` | 63 pytest tests: model unit tests, API integration tests, Brier score tests and audit-reproduction tests |
+| `tests/` | 101 pytest tests: model unit tests, API integration tests, rate-limit security tests, Brier score tests and audit-reproduction tests |
 | `src/`, `notebooks/`, `reports/` | Original internship ML pipeline, kept unchanged apart from notes |
 | `Dockerfile`, `.dockerignore`, `render.yaml` | Container image and Render Blueprint |
 | `.github/workflows/tests.yml` | CI: tests, Docker build, container smoke test |
@@ -229,7 +230,7 @@ The web interface.
 
 ## 7. Testing
 
-`pytest` runs 63 tests in about 25 seconds:
+`pytest` runs 101 tests in about 25 seconds:
 
 | Area | What is checked |
 |---|---|
@@ -239,6 +240,7 @@ The web interface.
 | API | Rate limit returns 429 with `Retry-After` and leaves other endpoints alone; `/health`, `/model-info`, `/predict` shape and determinism, all 303 dataset rows accepted, a real patient in each band, label consistent with threshold |
 | Brier score | Raw score equals scikit-learn's; reliability − resolution + uncertainty + remainder equals the score; zero remainder when bins hold one value; perfect forecast; base-rate forecast has zero skill; metadata matches a fresh training-only CV recomputation; `/model-info` adds the fields without changing old ones |
 | Audit reproduction | Folds never contain test patients; scaling is fitted inside each fold; the four models keep the original `src/models.py` settings; saved results agree with `reports/tuning/summary.json` and the metadata; a fast subset reproduces the saved fold ROC-AUCs exactly on repeated runs |
+| Rate limit security | Changing `X-Forwarded-For`, `True-Client-IP` or other headers does not give a client a fresh limit; the client header is read only from a trusted proxy and only when it holds exactly one valid address; IPv6 clients count per /64; a global cap holds whatever the identities; idle clients are cleaned up without resetting active ones; memory stays capped; limits hold under concurrent requests; a real uvicorn server started with the Dockerfile settings rejects spoofed requests |
 | Web | Frontend and static files served, OpenAPI paths, security headers present (and absent on `/docs`) |
 
 CI (GitHub Actions) runs the tests on Python 3.12, builds the Docker image and smoke-tests `/health` and
@@ -247,7 +249,8 @@ CI (GitHub Actions) runs the tests on Python 3.12, builds the Docker image and s
 ## 8. Deployment
 
 - **Image:** `python:3.12-slim`, only runtime files copied, non-root user, `HEALTHCHECK` on `/health`,
-  listens on `$PORT`, trusts proxy headers from Render.
+  listens on `$PORT`. Uvicorn runs with `--no-proxy-headers`, so it never takes the client address from
+  `X-Forwarded-For`; the app reads it itself (section 9).
 - **Render:** `render.yaml` Blueprint, free plan (0.1 CPU, 512 MB, sleeps after 15 idle minutes), Singapore
   region, health check `/health`, `autoDeployTrigger: checksPass` (deploys only after CI passes on `main`).
 - **Memory:** about 30 MB under load, far below the 512 MB limit.
@@ -261,15 +264,43 @@ Local run: `uvicorn app.main:app --reload`, or `docker build -t cardiorisk-api .
 | Input | Strict Pydantic types, ranges, `extra="forbid"`, finite floats only |
 | Errors | 422 responses never echo the input back; no stack traces are returned |
 | Headers | `Content-Security-Policy` (self only), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` |
-| Abuse | `POST /predict` is limited to 30 requests per client IP per minute (sliding window, `RATE_LIMIT_PER_MINUTE` env var, `0` disables). Over the limit returns 429 with `Retry-After`; the frontend shows the message |
+| Abuse | `POST /predict` is limited to 30 requests per client per minute (sliding window, `RATE_LIMIT_PER_MINUTE`, `0` disables all limiting) and 300 per minute for the whole service (`RATE_LIMIT_GLOBAL_PER_MINUTE`). Over a limit returns 429 with `Retry-After`; the frontend shows the message. See "Client identification" below |
 | Frontend | No `innerHTML`, no inline scripts or styles, no third-party assets |
 | Container | Non-root user, slim base, no secrets, only runtime files copied |
-| Data | Patient inputs are not intentionally stored: each is used for one prediction and not written to disk or a database. Not an absolute guarantee: the rate limiter keeps client IP addresses in memory until restart, uvicorn's access log records client address, method, path and status, and Render keeps its own request logs |
+| Data | Patient inputs are not intentionally stored: each is used for one prediction and not written to disk or a database. Not an absolute guarantee: the rate limiter keeps a client's IP address in memory until the first cleanup after it has been idle for a minute (cleanup runs at most once a minute, when a request arrives), uvicorn's access log records the connecting address, method, path and status, and Render keeps its own request logs |
 | Supply chain | Pinned dependencies; Dependabot for GitHub Actions and pip (scikit-learn excluded on purpose) |
 
+**Client identification (rate limiting).** Until December 2026 uvicorn ran with `--proxy-headers` and
+`FORWARDED_ALLOW_IPS=*`, so it took the client address from the left-most `X-Forwarded-For` entry, which the
+client itself writes. Sending a different made-up address on every request gave a fresh limit every time.
+Now:
+
+- Uvicorn runs with `--no-proxy-headers`; `X-Forwarded-For` is never used.
+- `app/client_ip.py` starts from the direct connection address, which cannot be forged. Only when that
+  address is in `TRUSTED_PROXY_CIDRS` does it read one header, `CLIENT_IP_HEADER` (default `True-Client-IP`),
+  and only if it holds exactly one valid IP address. Anything else falls back to the connection address.
+- The app's default is to trust no proxy. The Dockerfile sets `TRUSTED_PROXY_CIDRS=10.0.0.0/8` for Render.
+- Memory: rejected requests are not stored, a client never holds more timestamps than its limit, expired
+  entries are swept once a minute, and at most 10,000 clients are tracked (new clients then share one bucket;
+  nobody is evicted).
+
+Evidence for the Render settings: Render's article
+[How Render handles DDoS attacks](https://render.com/articles/how-render-handles-ddos-attacks) says all
+traffic to web services passes through Cloudflare first. A public header test behind Render
+([johnbeynon/header-test](https://github.com/johnbeynon/header-test)) shows Cloudflare overwrites a spoofed
+`True-Client-IP` with the real address, while a spoofed `X-Forwarded-For` value is kept with the real
+address appended. A reported request log from a Render service
+([example](https://github.com/FullmetalBober/Indexterity/issues/574)) shows requests arriving from a
+private 10.x address. Render's own documentation does not list these headers, and they have not yet been
+checked on this service, so after the next deploy check the logs: a warning
+"Ignoring true-client-ip from untrusted peer" means Render's proxy is not in `TRUSTED_PROXY_CIDRS`. If the
+assumptions are wrong, the result is stricter, never looser: all visitors share one 30-per-minute bucket,
+and the 300-per-minute global cap holds whatever happens.
+
 **Accepted risks (portfolio scope):** no authentication, so anyone can call the free API. The rate limiter is
-in-memory (it resets on restart and suits one instance) and keys on the client IP that Render forwards, which
-a determined client can spoof; it stops casual abuse, not a targeted attack. Also:
+in-memory: it resets on restart and suits one instance. Anything inside the trusted 10.0.0.0/8 network (for
+example another service on the same Render account) could set `True-Client-IP`. It stops casual abuse,
+not a distributed attack. Also:
 `/docs` is public; the joblib model file is trusted (pickle files must never be loaded from untrusted sources).
 
 ## 10. Future improvements

@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
+from app.client_ip import ClientIdentifier
 from app.rate_limit import RateLimiter
 from app.model import DECISION_THRESHOLD, FEATURES, RISK_BANDS, CardioRiskModel
 from app.schemas import HealthResponse, ModelInfoResponse, PatientData, PredictionResponse
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
     # Load the model once at startup instead of on every request.
     app.state.model = CardioRiskModel()
     app.state.rate_limiter = RateLimiter()
+    app.state.client_identifier = ClientIdentifier()
     yield
 
 
@@ -105,7 +107,10 @@ def model_info(request: Request):
     responses={429: {"description": "Too many requests from this client; see the Retry-After header"}},
 )
 def predict(patient: PatientData, request: Request):
-    client_id = request.client.host if request.client else "unknown"
+    # Identify the client from the connection itself (or a trusted proxy's header), never from
+    # X-Forwarded-For, which the client can write. See app/client_ip.py.
+    peer = request.client.host if request.client else None
+    client_id = request.app.state.client_identifier.identify(peer, request.headers)
     retry_after = request.app.state.rate_limiter.check(client_id)
     if retry_after:
         return JSONResponse(

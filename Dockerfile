@@ -5,7 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PORT=8000 \
-    FORWARDED_ALLOW_IPS=*
+    TRUSTED_PROXY_CIDRS=10.0.0.0/8 \
+    CLIENT_IP_HEADER=True-Client-IP
 
 WORKDIR /code
 
@@ -26,4 +27,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://localhost:{os.environ[\"PORT\"]}/health')"
 
 # Render sets $PORT; locally it defaults to 8000.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers"]
+# --no-proxy-headers: uvicorn must not take the client address from X-Forwarded-For, whose
+# left-most entries the client can write. The app reads the client address itself, only from
+# Render's internal proxy (TRUSTED_PROXY_CIDRS) and only from True-Client-IP, which Cloudflare
+# overwrites. Elsewhere, set TRUSTED_PROXY_CIDRS to your own proxy network, or "" to trust none.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-proxy-headers"]

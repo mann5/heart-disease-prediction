@@ -291,8 +291,8 @@ can depend on split order, and the explanation describes the model's behaviour, 
 
 Every prediction is returned with a disclaimer. The application does not intentionally store patient inputs:
 each request is used for one prediction and is not written to a file or database. This is not an absolute
-privacy guarantee: the rate limiter keeps client IP addresses in memory (until the service restarts), uvicorn
-writes an access-log line per request (client address, method, path, status), and the hosting provider keeps
+privacy guarantee: the rate limiter keeps a client's IP address in memory until the first cleanup after it has been
+idle for a minute (cleanup runs at most once a minute, when a request arrives), uvicorn writes an access-log line per request (connecting address, method, path, status), and the hosting provider keeps
 its own request logs. A real clinical tool
 would need prospective validation, calibration on the target population, fairness analysis and regulatory approval.
 
