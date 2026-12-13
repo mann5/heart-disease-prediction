@@ -280,30 +280,36 @@ def test_zero_limit_disables_limiting():
 
 # ---------- 10: concurrency ----------
 
-def test_concurrent_requests_never_exceed_the_limit():
-    limiter = RateLimiter(limit_per_minute=50, global_limit_per_minute=120)
-    results = []
+def _hammer(limiter, client_for_thread, threads=16, calls=25):
+    """Call limiter.check from many threads at once; return how many calls were allowed."""
+    allowed = []
     lock = threading.Lock()
-    barrier = threading.Barrier(16)
+    barrier = threading.Barrier(threads)
 
     def worker(n):
         barrier.wait()
-        for _ in range(25):
-            r = limiter.check("shared" if n % 2 else f"t{n}")
-            with lock:
-                results.append((n % 2, r == 0))
+        ok = sum(limiter.check(client_for_thread(n)) == 0 for _ in range(calls))
+        with lock:
+            allowed.append(ok)
 
-    threads = [threading.Thread(target=worker, args=(n,)) for n in range(16)]
-    for t in threads:
+    pool = [threading.Thread(target=worker, args=(n,)) for n in range(threads)]
+    for t in pool:
         t.start()
-    for t in threads:
+    for t in pool:
         t.join()
-    shared_allowed = sum(ok for odd, ok in results if odd)
-    total_allowed = sum(ok for _, ok in results)
-    assert len(results) == 400
-    assert shared_allowed == 50  # 8 threads x 25 on one client: exactly the limit
-    assert total_allowed <= 120  # the global cap holds under contention
+    return sum(allowed)
+
+
+def test_concurrent_requests_from_one_client_allow_exactly_the_limit():
+    limiter = RateLimiter(limit_per_minute=50, global_limit_per_minute=0)
+    assert _hammer(limiter, lambda n: "shared") == 50  # 400 attempts, exactly 50 allowed
     assert len(limiter._hits["shared"]) == 50
+
+
+def test_concurrent_requests_from_many_clients_respect_the_global_cap():
+    limiter = RateLimiter(limit_per_minute=50, global_limit_per_minute=120)
+    assert _hammer(limiter, lambda n: f"t{n}") == 120  # 400 attempts, never more than the cap
+    assert sum(len(h) for h in limiter._hits.values()) == 120
 
 
 # ---------- 11: other endpoints are not limited ----------

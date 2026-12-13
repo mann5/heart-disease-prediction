@@ -32,7 +32,7 @@ with Logistic Regression on training-only cross-validation) is now served as a p
 | `scripts/evaluate_model.py` | Recomputes every metric into `models/model_metadata.json` |
 | `scripts/reproduce_audit_metrics.py` | Training-only model comparison, fold spreads, threshold sweeps and audit figures → `reports/audit/audit_metrics.json` |
 | `models/` | `random_forest.joblib` (served), `model_metadata.json`, original LR model and scaler |
-| `tests/` | 101 pytest tests: model unit tests, API integration tests, rate-limit security tests, Brier score tests and audit-reproduction tests |
+| `tests/` | 102 pytest tests: model unit tests, API integration tests, rate-limit security tests, Brier score tests and audit-reproduction tests |
 | `src/`, `notebooks/`, `reports/` | Original internship ML pipeline, kept unchanged apart from notes |
 | `Dockerfile`, `.dockerignore`, `render.yaml` | Container image and Render Blueprint |
 | `.github/workflows/tests.yml` | CI: tests, Docker build, container smoke test |
@@ -230,7 +230,7 @@ The web interface.
 
 ## 7. Testing
 
-`pytest` runs 101 tests in about 25 seconds:
+`pytest` runs 102 tests in about 25 seconds:
 
 | Area | What is checked |
 |---|---|
