@@ -280,8 +280,9 @@ Research only: nothing in the API changed.
 Logistic regression was chosen in both options (all 7 models were within 0.013 ROC-AUC). On the served
 model's 61 Cleveland test patients, ROC-AUC was **0.913 for the served model**, 0.852 for A and 0.784 for B
 (paired bootstrap: served minus A +0.061, 95% CI -0.004 to +0.136; served minus B +0.129, +0.026 to +0.239).
-Leaving one hospital out, A scored 0.87 (Cleveland), 0.90 (Hungary), 0.75 (Switzerland) and 0.75 (Long Beach).
-B transferred poorly between countries (trained on UCI, tested on Tehran: ROC-AUC 0.77 but recall 0.37 at 0.5).
+Leaving one hospital out (training patients only, hyperparameters re-tuned without the held-out hospital), A scored
+ROC-AUC 0.88 (Cleveland), 0.90 (Hungary), 0.75 (Switzerland) and 0.75 (Long Beach). B transferred poorly between
+countries (trained on UCI, tested on Tehran training patients: ROC-AUC 0.77 but recall 0.39 at 0.5).
 
 **Decision:** B was rejected, and the served model was kept because it ranks Cleveland patients best using ca
 and thal. A is kept as evidence of how an 11-input model behaves at hospitals it never saw. The served

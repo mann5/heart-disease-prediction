@@ -75,6 +75,12 @@ def test_frozen_test_set_holds_production_test_patients_and_never_trains(uci, pr
     assert saved == set(zip(testA.site, testA.site_row))
 
 
+def test_no_patient_repeated_across_train_and_test(uci):
+    df = uci[0]
+    key = pd.Series([str(tuple(r)) for r in df[study.FEATS_A].fillna(-999).round(2).values], index=df.index)
+    assert not key.duplicated().any()  # no two UCI patients share all 11 inputs, so none can straddle the split
+
+
 def _fake_za_for_split():
     # The A split does not depend on the Iranian cohort; a placeholder with the right size is enough.
     return pd.DataFrame({"y": [1] * 216 + [0] * 87, "site": "Z-Alizadeh Sani (Tehran)", "site_row": range(303)})

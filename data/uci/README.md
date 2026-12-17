@@ -33,3 +33,7 @@ e7c93d8d0d2acdadfa4c5e8de768e2191e7f618b952e29623f1f0d5949ff6b8f  processed.va.d
 Notes: these files use the original UCI codes (cp 1-4, slope 1-3, thal 3/6/7, `num` 0-4 where `num > 0` means
 more than 50% narrowing), unlike the Kaggle re-coding in `data/heart.csv`. `?` marks a missing value, and
 cholesterol or blood pressure of 0 is also treated as missing. No patients were generated or altered.
+
+Cross-check with `data/heart.csv`: all 303 Kaggle rows match a raw Cleveland row with the same label, but the Kaggle
+copy contains one patient twice (its rows 163 and 164, both in the served model's training split) and omits raw
+Cleveland row 184. The study uses the raw file, so it has 303 distinct Cleveland patients.

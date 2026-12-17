@@ -10,8 +10,6 @@ source), nested stratified CV on the training patients only, and one final look 
 Needs requirements-dev.txt (xgboost, lightgbm, openpyxl). Data: data/uci/README.md.
 """
 import json
-import sys
-import time
 import warnings
 from pathlib import Path
 
@@ -241,7 +239,6 @@ def nested_cv(train, feats, outer_splits=5, repeats=2, n_iter=10):
     strata = train["site"] + "_" + train["y"].astype(str)
     res = {}
     for name in model_specs():
-        t0 = time.time()
         rows = []
         for r in range(repeats):
             skf = StratifiedKFold(outer_splits, shuffle=True, random_state=SEED + r)
@@ -252,7 +249,7 @@ def nested_cv(train, feats, outer_splits=5, repeats=2, n_iter=10):
                 rows.append(metrics(train.iloc[va]["y"], p, 0.5))
         df = pd.DataFrame(rows).drop(columns=["confusion_matrix", "n", "positives"])
         res[name] = {"mean": df.mean().round(4).to_dict(), "sd": df.std().round(4).to_dict(),
-                     "folds": len(rows), "seconds": round(time.time() - t0)}
+                     "folds": len(rows)}
         print(f"  {name}: AUC {res[name]['mean']['roc_auc']:.3f} +/- {res[name]['sd']['roc_auc']:.3f}", flush=True)
     return res
 
@@ -288,13 +285,16 @@ def final_fit(name, train, feats):
                    "train_oof_at_threshold": metrics(y, oof, thr)}, best
 
 
-def leave_one_site_out(best_pipe, data, feats):
+def leave_one_site_out(name, data, feats):
+    """Train on the other sources' training patients, test on one source's training patients.
+
+    Hyperparameters are re-tuned inside each fold, so the held-out source never influences them."""
     out = {}
     for site in data["site"].unique():
         tr, te = data[data["site"] != site], data[data["site"] == site]
         if te["y"].nunique() < 2:
             continue
-        pipe = clone(best_pipe)
+        pipe = search(name, feats)
         pipe.fit(tr[feats], tr["y"])
         p = pipe.predict_proba(te[feats])[:, 1]
         m = metrics(te["y"], p, 0.5)
@@ -363,7 +363,7 @@ def main(uci_dir, za_path, repo, out_dir):
         report[f"option_{opt}"] = {"features": feats, "nested_cv": cv, "top_by_auc": top,
                                    "chosen": chosen, "final": info}
         # ---- LOSO on training rows only
-        report[f"option_{opt}"]["leave_one_site_out"] = leave_one_site_out(best_pipe, tr, feats)
+        report[f"option_{opt}"]["leave_one_site_out"] = leave_one_site_out(chosen, tr, feats)
     # ---- the one look at the test set
     thrA = report["option_A"]["final"]["threshold_youden_train_oof"]
     thrB = report["option_B"]["final"]["threshold_youden_train_oof"]
@@ -420,10 +420,10 @@ def main(uci_dir, za_path, repo, out_dir):
     report["test"] = res
     # external: B trained on UCI train only, tested on all Z-A rows; and trained on Z-A train, tested on UCI test
     nameB = report["option_B"]["chosen"]
-    est, _ = model_specs()[nameB]
     ext = {}
-    for label, tr, te in [("train_UCI_test_Iran", trainB[~trainB.site.str.startswith("Z")], za),
-                          ("train_Iran_test_UCI", za[za.split == "train"], testA)]:
+    # Training patients only on both sides, so the frozen test set is still used once.
+    for label, tr, te in [("train_UCI_test_Iran", trainA, za[za.split == "train"]),
+                          ("train_Iran_test_UCI", za[za.split == "train"], trainA)]:
         s = search(nameB, FEATS_B); s.fit(tr[FEATS_B], tr["y"])
         p = s.predict_proba(te[FEATS_B])[:, 1]
         ext[label] = metrics(te["y"], p, 0.5)
