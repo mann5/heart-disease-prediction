@@ -53,7 +53,8 @@ A 5–7 minute walkthrough, with a 2-minute version at the end. Open the live ap
 ## Slide 8 · Limitations and next steps (40 s)
 - Small, old, single-site, 68% male data; overfits (100% training accuracy; regularising it was tested and hurt calibration); calibration only checked on small data.
 - Done since: a calibration check (CV ECE 0.038; Platt scaling not worth it) and per-prediction explanations in the API and UI.
-- Next: external validation on the other UCI sites, a shallower forest, compare with exact SHAP, a shared rate-limit store.
+- Done since: a multi-hospital study (918 and 1,221 patients, nested CV, frozen test set). More patients with fewer inputs did worse, so the served model stayed.
+- Next: a shallower forest, compare with exact SHAP, a shared rate-limit store.
 
 ## Slide 9 · What I learned (30 s)
 - Deployment work exposes data problems that notebooks hide (the label flip, version pinning).
@@ -84,6 +85,7 @@ and 1 in 5 to 1 in 6 on training-only CV, so it's a learning project, not a medi
 | Why not just pick the model with the smallest gap? | The gap is a symptom, not the goal. My pre-set rule used validation AUC only: within one standard error of the best, not below the current model, then the simplest. It picked depth 3 / leaf 12, but after looking at the results I overrode it because its probabilities were worse calibrated (ECE 0.099 vs 0.039), and users see the probability. That calibration check was a judgement after the results, not part of the rule, and the rule was loose: 500 of 504 settings passed it. |
 | Are the probabilities trustworthy? | Roughly: on training-only CV, predicted and observed rates differ by about 4 points on average. I compared Platt and isotonic calibration on training-split CV and neither helped enough to justify moving the threshold. |
 | How does it explain a prediction? | It follows each tree's path and credits each split's change in probability to its feature. The contributions add up exactly to the prediction, and a test checks that. |
+| Did you try more data? | Yes. No public source has 1,000 genuine patients with all 13 inputs and an angiography diagnosis. I compared 918 patients from four UCI hospitals (11 inputs) with 1,221 patients adding an Iranian cohort (6 inputs), on the same frozen test patients with nested CV. The 11-input model won (test ROC-AUC 0.853 vs 0.807), and my served model still beat both on its own test patients (0.913), so I kept it and documented the study. |
 | How would you make it production-grade? | External validation, calibration, monitoring for drift, authentication and rate limits, audit logging, regulatory review. |
 | Why pin scikit-learn? | The pickled model fails to load on 1.10. Pinning guarantees the served model is the evaluated one. |
 | How does the API handle bad input? | Strict Pydantic schema: types, ranges, no extra fields, finite numbers only. Errors come back as clear 422s. |

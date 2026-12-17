@@ -6,3 +6,7 @@ httpx2==2.18.1
 matplotlib==3.11.2
 seaborn==0.13.2
 jupyter==1.1.1
+# Multi-hospital study (scripts/multisite_study.py)
+xgboost==3.4.1
+lightgbm==4.7.0
+openpyxl==3.1.5

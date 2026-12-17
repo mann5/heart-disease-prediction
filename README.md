@@ -203,6 +203,21 @@ Train-CV (10×5-fold averages):
 0.45 has the best accuracy and F1; 0.40 keeps more recall. 0.40 is kept as a recall-first policy choice that
 matches the start of the Medium risk band, not because it is the optimal threshold.
 
+### Multi-hospital validation study
+
+Can more patients make the model better? I searched UCI, PhysioNet, Kaggle, CDC and other sources. No public
+dataset has 1,000 genuine patients with all 13 inputs and an angiography diagnosis. So I compared two real
+options on the same frozen test patients with nested cross-validation (`scripts/multisite_study.py`):
+
+| Option | Patients | Inputs | Test ROC-AUC (184 patients) |
+|---|---|---|---|
+| A: four UCI hospitals | 918 | 11 | **0.853** |
+| B: A + Z-Alizadeh Sani (Tehran) | 1,221 | 6 | 0.807 |
+
+More patients did not help when the exercise-test inputs were lost. On its own 61 Cleveland test patients,
+the served model (ROC-AUC 0.913) still beat both, so it was kept. Details: [MODEL_CARD.md](MODEL_CARD.md),
+"Multi-hospital validation study".
+
 ### Limitations (read before trusting a result)
 
 - **It misses disease.** At the 0.40 threshold the miss rate depends on which evaluation you look at:
@@ -279,9 +294,11 @@ heart-disease-prediction/
 ├── scripts/tune_model.py     # overfitting study: 504 RF settings, training-only CV → reports/tuning/
 ├── scripts/plot_tuning.py    # draws reports/figures/overfitting_study.png
 ├── scripts/reproduce_audit_metrics.py # Train-CV model comparison and audit figures → reports/audit/
+├── scripts/multisite_study.py # multi-hospital study (918 / 1,221 patients) → reports/multisite/
 ├── models/                   # random_forest.joblib (+ original LR and scaler), metadata
 ├── src/                      # original ML pipeline (EDA, training, evaluation)
 ├── data/heart.csv            # UCI Heart Disease dataset, Kaggle copy (303 × 14)
+├── data/uci/                 # raw UCI files for the multi-hospital study (see its README)
 ├── notebooks/                # original Jupyter notebook
 ├── reports/                  # original metrics and figures
 ├── docs/                     # project report, screenshots, interview outline

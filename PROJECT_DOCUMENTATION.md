@@ -132,7 +132,18 @@ error rises (ECE 0.039 → 0.06–0.10). The served model was therefore kept unc
 table and reasoning are in [MODEL_CARD.md](MODEL_CARD.md), "Overfitting study", and the chart is
 `reports/figures/overfitting_study.png` (drawn by `scripts/plot_tuning.py`).
 
-### 3.6 Known limitations
+### 3.6 Multi-hospital validation study (December 2026)
+
+`scripts/multisite_study.py` tests whether more patients help. Option A uses the four UCI hospitals
+(918 patients, 11 shared inputs); option B adds the Z-Alizadeh Sani cohort (1,221 patients, 6 shared inputs).
+Both use one frozen test set (the served model's 61 test patients plus 20% of every other source), nested
+stratified CV on training patients only, seven model families, and leave-one-hospital-out checks. A beat B
+(test ROC-AUC 0.853 vs 0.807 on the same 184 patients), and the served model beat both on its 61 Cleveland
+test patients (0.913 vs 0.852 and 0.784). The served model was kept. Raw data, licences and hashes are in
+`data/uci/README.md`; tests in `tests/test_multisite_study.py` check the data hashes, the re-coding against
+`data/heart.csv`, and that no test patient is used for training.
+
+### 3.7 Known limitations
 
 Recall is too low for real screening: 8 of 28 disease cases (about 2 in 7) are missed on the test set and
 about 1 in 5 to 1 in 6 on Train-CV. The data is small, old and from one site, the model overfits
@@ -321,7 +332,8 @@ above). It stops casual abuse, not a distributed attack. Also:
 
 1. Overfitting: a regularised forest was tested and rejected because it hurt calibration (section 3.5).
    A next step could be a regularised forest plus Platt scaling, if explanations are adapted to the calibrated output.
-2. Validate on the other UCI sites (Hungary, Switzerland, VA Long Beach) for external validity.
+2. External validity: an 11-input model was validated across the four UCI sites (section 3.6). The served
+   13-input model still cannot be, because the other sites lack ca and thal.
 3. Compare the path-based explanations with exact TreeSHAP values (the `shap` package) on the dataset.
 4. A shared rate-limit store (for example Redis) if the app ever runs on several instances, plus request logging without personal data.
 5. Retrain under the latest scikit-learn and save to a portable format (skops or ONNX) instead of pickle.
