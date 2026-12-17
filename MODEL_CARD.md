@@ -250,6 +250,44 @@ Regularising trades calibration for separation. For leaf 4 the trade is slightly
 reliability grows faster than resolution. The model was kept because users see the probability itself,
 and its calibration error would rise by about two thirds (ECE 0.039 → 0.064).
 
+### Multi-hospital validation study (December 2026, model kept)
+
+The served model was compared with two candidate models built from more patients. Code:
+`scripts/multisite_study.py`; results: `reports/multisite/results.json`; data and licences: `data/uci/README.md`.
+Research only: nothing in the API changed.
+
+- **Option A:** the four UCI Heart Disease hospitals (Cleveland 303, Hungary 293, Long Beach VA 199,
+  Switzerland 123 = **918 patients** after removing 2 exact duplicates), using the **11 inputs** all four
+  recorded (ca and thal are missing for most non-Cleveland patients).
+- **Option B:** option A plus the Z-Alizadeh Sani cohort from Tehran (303 patients, angiography, at least 50%
+  narrowing) = **1,221 patients**, using the **6 inputs** both share: age, sex, chest pain type, resting blood
+  pressure, fasting blood sugar and resting ECG. It loses max heart rate, exercise angina, ST depression,
+  slope and cholesterol.
+- **Validation:** one frozen test set (the served model's own 61 Cleveland test patients plus 20% of every
+  other source, stratified); nested stratified CV (5 outer folds x 2 repeats, 3-fold randomised search inside)
+  on training patients only; 7 models compared (logistic regression, random forest, extra trees, HistGB,
+  XGBoost, LightGBM, RBF SVM); threshold and calibration chosen on training out-of-fold predictions; one look
+  at the test set with bootstrap 95% intervals.
+
+| On the same 184 UCI test patients | A: 918 patients, 11 inputs | B: 1,221 patients, 6 inputs |
+|---|---|---|
+| Nested CV ROC-AUC (training patients) | 0.878 | 0.837 |
+| Test ROC-AUC (95% CI) | 0.853 (0.79-0.91) | 0.807 (0.74-0.87) |
+| Test PR-AUC | 0.862 | 0.816 |
+| Accuracy / precision / recall / specificity / F1 | 0.766 / 0.776 / 0.814 / 0.707 / 0.794 | 0.739 / 0.737 / 0.824 / 0.634 / 0.778 |
+| Brier / ECE / calibration slope | 0.153 / 0.074 / 0.99 | 0.178 / 0.088 / 0.92 |
+
+Logistic regression was chosen in both options (all 7 models were within 0.013 ROC-AUC). On the served
+model's 61 Cleveland test patients, ROC-AUC was **0.913 for the served model**, 0.852 for A and 0.784 for B
+(paired bootstrap: served minus A +0.061, 95% CI -0.004 to +0.136; served minus B +0.129, +0.026 to +0.239).
+Leaving one hospital out (training patients only, hyperparameters re-tuned without the held-out hospital), A scored
+ROC-AUC 0.88 (Cleveland), 0.90 (Hungary), 0.75 (Switzerland) and 0.75 (Long Beach). B transferred poorly between
+countries (trained on UCI, tested on Tehran training patients: ROC-AUC 0.77 but recall 0.39 at 0.5).
+
+**Decision:** B was rejected, and the served model was kept because it ranks Cleveland patients best using ca
+and thal. A is kept as evidence of how an 11-input model behaves at hospitals it never saw. The served
+model itself still has no validation outside Cleveland.
+
 ### Per-prediction explanations
 
 `POST /predict` returns the five features that moved each estimate most, computed by following every
@@ -284,6 +322,9 @@ can depend on split order, and the explanation describes the model's behaviour, 
   women (77 patients, 21 with disease) recall 0.81 (17 of 21), specificity 0.88 (49 of 56), ROC-AUC 0.92.
   Recall is similar; men receive more false alarms. With only 21 women with disease these figures are very
   uncertain, and this is not a fairness assessment (counts in `reports/audit/audit_metrics.json`). Performance on other populations is unknown.
+- **No external validation of the served model.** It needs ca and thal, which the other UCI hospitals
+  mostly did not record, so it cannot be tested there. An 11-input model tested across four hospitals
+  dropped to ROC-AUC 0.75 at two of them (see "Multi-hospital validation study").
 - **Re-coded features.** The Kaggle encoding differs from the UCI documentation, so values from other
   sources must be mapped carefully.
 
@@ -302,6 +343,7 @@ would need prospective validation, calibration on the target population, fairnes
 pip install -r requirements-dev.txt
 python scripts/evaluate_model.py   # rewrites models/model_metadata.json
 python scripts/tune_model.py       # optional, ~30 min: the overfitting study in reports/tuning/
+python scripts/multisite_study.py  # ~6 min: multi-hospital study in reports/multisite/
 python scripts/reproduce_audit_metrics.py  # ~15 s: model comparison, fold spreads, threshold sweeps,
                                            # extreme scores and sex breakdown in reports/audit/
 pytest
