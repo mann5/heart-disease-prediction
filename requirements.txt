@@ -2,7 +2,7 @@
 # scikit-learn is pinned to the exact version the saved model was trained with:
 # models/random_forest.joblib does NOT load on scikit-learn 1.10.
 scikit-learn==1.9.1
-numpy==2.5.5
+numpy==2.6.0
 pandas==3.1.2
 joblib==1.6.0
 fastapi==0.167.0
